@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Clock, HelpCircle, Trophy, Users } from "lucide-react";
+import { ArrowUpRight, Award, CalendarDays, Clock, HelpCircle, Trophy, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { computeAllTimeScore, computeWeeklyScore, SCORE_WEIGHTS } from "@/lib/scoring";
 
@@ -106,6 +106,10 @@ export default function MovableLeaderboard({
     return withScore.map((item, idx) => ({ ...item, rank: idx + 1 }));
   }, [members, boardPeriod]);
 
+  const activeScores = ranked.map((m) => (boardPeriod === "weekly" ? m.weeklyScore : m.score));
+  const topScore = activeScores.length ? Math.max(...activeScores) : 0;
+  const minScore = activeScores.length ? Math.min(...activeScores) : 0;
+
   return (
     <div className="lb-page">
       <section className="lb-toolbar-card">
@@ -186,64 +190,142 @@ export default function MovableLeaderboard({
         </div>
       </section>
 
-      <section className="panel lb-board-panel" aria-label="Ranked member leaderboard">
-        <div className="lb-uniform-head" aria-hidden="true">
-          <span>Rank</span>
-          <span>Member</span>
-          <span className="lb-col-right">Solved</span>
-          <span className="lb-col-right">Points</span>
-        </div>
+      <section className="lb-staircase-stage" aria-label="Horizontal staircase leaderboard">
+        {ranked.length ? (
+          <div className="lb-staircase-scroll">
+            <div className="lb-staircase-track" role="list">
+              {ranked.map((person, index) => {
+                const activeScore = boardPeriod === "weekly" ? person.weeklyScore : person.score;
+                const rankRatio = ranked.length > 1 ? index / (ranked.length - 1) : 0;
+                const scoreDrop =
+                  topScore > minScore
+                    ? 1 - (activeScore - minScore) / (topScore - minScore)
+                    : rankRatio;
+                const drop = rankRatio * 0.55 + scoreDrop * 0.45;
+                const cardHeight = Math.round(416 - drop * 88);
 
-        <div className="lb-uniform-list" role="list">
-          {ranked.length ? (
-            ranked.map((person) => {
-              const isYou =
-                Boolean(currentUsername) && person.leetcode_username === currentUsername;
-              const solvedValue =
-                boardPeriod === "weekly" ? (person.solved_this_week ?? 0) : person.solved_count;
-              const pointsValue =
-                boardPeriod === "weekly" ? person.weeklyScore.toFixed(0) : person.score.toFixed(2);
+                const isYou =
+                  Boolean(currentUsername) && person.leetcode_username === currentUsername;
+                const rankClass =
+                  person.rank === 1
+                    ? "is-rank-1"
+                    : person.rank === 2
+                      ? "is-rank-2"
+                      : person.rank === 3
+                        ? "is-rank-3"
+                        : "is-rank-rest";
+                const handleLabel = person.leetcode_username || "member";
+                const ringRadius = 46;
+                const circumference = 2 * Math.PI * ringRadius;
+                const progressRatio = topScore > 0 ? Math.max(0.18, activeScore / topScore) : 1;
+                const strokeDashoffset = circumference * (1 - progressRatio);
 
-              return (
-                <button
-                  key={person.id ?? `${person.rank}-${person.display_name}`}
-                  type="button"
-                  role="listitem"
-                  className={`lb-uniform-row ${isYou ? "is-you" : ""}`}
-                  onClick={() => onInspectMember(person)}
-                  aria-label={`Rank ${person.rank}, ${person.display_name}, ${solvedValue} solved, ${pointsValue} points. Click to inspect profile.`}
-                >
-                  <span className={`lb-uniform-rank ${person.rank === 1 ? "is-first" : ""}`}>
-                    {person.rank === 1 && <Trophy size={13} aria-hidden="true" />}
-                    <span>#{person.rank}</span>
-                  </span>
-
-                  <span className="lb-uniform-member">
-                    <span
-                      className={`avatar lb-uniform-avatar avatar-${person.accent ?? "mint"}`}
-                      aria-hidden="true"
+                return (
+                  <div
+                    key={person.id ?? `${person.rank}-${person.display_name}`}
+                    className="lb-stair-slot"
+                    role="listitem"
+                  >
+                    <button
+                      type="button"
+                      className={`lb-stair-card ${rankClass} ${isYou ? "is-you" : ""}`}
+                      style={{ minHeight: `${cardHeight}px` }}
+                      onClick={() => onInspectMember(person)}
+                      aria-label={`Rank ${person.rank}, ${person.display_name}, ${boardPeriod === "weekly" ? "weekly score" : "score"} ${boardPeriod === "weekly" ? person.weeklyScore.toFixed(0) : person.score.toFixed(2)}. Click to inspect profile.`}
                     >
-                      {person.initials ?? memberInitials(person.display_name)}
-                    </span>
-                    <span className="lb-uniform-name">
-                      <span className="lb-uniform-name-text">{person.display_name}</span>
-                      {isYou && <i className="you-tag">YOU</i>}
-                    </span>
-                  </span>
+                      <span className="lb-card-spotlight" aria-hidden="true" />
 
-                  <span className="lb-uniform-solved lb-col-right">{solvedValue}</span>
+                      {person.rank <= 3 && (
+                        <span className="lb-card-crest" aria-hidden="true">
+                          {person.rank === 1 ? <Trophy size={16} /> : <Award size={15} />}
+                        </span>
+                      )}
 
-                  <span className="lb-uniform-points lb-col-right">{pointsValue}</span>
-                </button>
-              );
-            })
-          ) : (
-            <div className="empty-state">No ranked members available yet.</div>
-          )}
-        </div>
+                      <div className="lb-card-top">
+                        <div className="lb-avatar-ring">
+                          <svg className="lb-emblem-orbit" viewBox="0 0 112 112" aria-hidden="true">
+                            <circle cx="56" cy="56" r={ringRadius + 5} className="lb-orbit-track" />
+                            <circle
+                              cx="56"
+                              cy="56"
+                              r={ringRadius}
+                              className="lb-orbit-progress"
+                              strokeDasharray={circumference}
+                              strokeDashoffset={strokeDashoffset}
+                            />
+                          </svg>
+                          <span className="lb-emblem-core">
+                            <span className="lb-emblem-grid" aria-hidden="true" />
+                            <strong>{person.initials ?? memberInitials(person.display_name)}</strong>
+                          </span>
+                          <span className="lb-rank-badge">{person.rank}</span>
+                        </div>
 
-        <div className="lb-uniform-foot">
-          <span>Click any member row to inspect their solving profile</span>
+                        <h2 className="lb-card-name">
+                          <span>{person.display_name}</span>
+                          {isYou && <i className="you-tag">YOU</i>}
+                        </h2>
+
+                        <span className="lb-handle-btn">
+                          <span>@{handleLabel}</span>
+                          <ArrowUpRight size={11} />
+                        </span>
+                      </div>
+
+                      <div className="lb-card-bottom">
+                        <div className="lb-mini-stats">
+                          {boardPeriod === "weekly" && typeof person.weekly_easy === "number" ? (
+                            <>
+                              <span><strong>{person.weekly_easy}</strong>E</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.weekly_medium ?? 0}</strong>M</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.weekly_hard ?? 0}</strong>H</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>+{person.solved_this_week ?? 0}</strong> wk</span>
+                            </>
+                          ) : typeof person.easy_count === "number" ? (
+                            <>
+                              <span><strong>{person.easy_count}</strong>E</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.medium_count ?? 0}</strong>M</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.hard_count ?? 0}</strong>H</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.streak ?? 0}d</strong> streak</span>
+                            </>
+                          ) : (
+                            <>
+                              <span><strong>{person.solved_count}</strong> solved</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>+{person.solved_this_week ?? 0}</strong> wk</span>
+                              <span className="lb-stat-dot" aria-hidden="true" />
+                              <span><strong>{person.streak ?? 0}d</strong> streak</span>
+                            </>
+                          )}
+                        </div>
+
+                        <div className="lb-score-box">
+                          <span>{boardPeriod === "weekly" ? "WEEKLY SCORE" : "SCORE"}</span>
+                          <strong>
+                            {boardPeriod === "weekly"
+                              ? person.weeklyScore.toFixed(0)
+                              : person.score.toFixed(2)}
+                          </strong>
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : (
+          <div className="panel empty-state">No ranked members available yet.</div>
+        )}
+
+        <div className="lb-staircase-foot">
+          <span>Highest score on left · Click any card to inspect solving activity</span>
           <span>{boardPeriod === "weekly" ? "Weekly rankings" : "All-time rankings"}</span>
         </div>
       </section>
