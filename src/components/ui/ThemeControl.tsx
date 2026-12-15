@@ -2,7 +2,7 @@
 
 import { ChevronDown, Palette, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { CONTRAST_THEMES, GTA6_THEME, type ThemeId, type ThemePreset } from "@/lib/themes";
+import { CONTRAST_THEMES, SPECIAL_THEMES, type ThemeId, type ThemePreset } from "@/lib/themes";
 
 interface ThemeControlProps {
   themeId: ThemeId;
@@ -51,7 +51,7 @@ export default function ThemeControl({ themeId, onThemeChange }: ThemeControlPro
         <div className="atmo-popover theme-popover" role="menu" aria-label="Theme selection">
           <div className="theme-popover-head">
             <span>Contrast Systems</span>
-            <small>4 presets + Special</small>
+            <small>{`${CONTRAST_THEMES.length} presets + ${SPECIAL_THEMES.length} Special`}</small>
           </div>
 
           <div className="theme-preset-grid">
@@ -80,27 +80,36 @@ export default function ThemeControl({ themeId, onThemeChange }: ThemeControlPro
 
           <div className="theme-special-divider" />
 
-          <button
-            type="button"
-            role="menuitemradio"
-            aria-checked={themeId === GTA6_THEME.id}
-            className={`theme-gta-card ${themeId === GTA6_THEME.id ? "active" : ""}`}
-            onClick={() => selectTheme(GTA6_THEME)}
-          >
-            <span className="theme-gta-badge">
-              <Sparkles size={11} />
-              SPECIAL
-            </span>
-            <span className="theme-gta-copy">
-              <strong>{GTA6_THEME.name}</strong>
-              <small>{GTA6_THEME.description}</small>
-            </span>
-            <span className="theme-swatches" aria-hidden="true">
-              {GTA6_THEME.swatches.map((hex, i) => (
-                <i key={`gta-${i}`} style={{ backgroundColor: hex }} />
-              ))}
-            </span>
-          </button>
+          <div className="theme-special-list">
+            {SPECIAL_THEMES.map((item) => {
+              const active = themeId === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  data-special-theme={item.id}
+                  className={`theme-gta-card theme-special-card ${active ? "active" : ""}`}
+                  onClick={() => selectTheme(item)}
+                >
+                  <span className="theme-gta-badge">
+                    <Sparkles size={11} />
+                    SPECIAL
+                  </span>
+                  <span className="theme-gta-copy">
+                    <strong>{item.name}</strong>
+                    <small>{item.description}</small>
+                  </span>
+                  <span className="theme-swatches" aria-hidden="true">
+                    {item.swatches.map((hex, i) => (
+                      <i key={`${item.id}-${i}`} style={{ backgroundColor: hex }} />
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

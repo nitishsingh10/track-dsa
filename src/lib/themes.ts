@@ -1,4 +1,11 @@
-export type ThemeId = "arctic" | "ember" | "obsidian" | "noir" | "gta6";
+export type ThemeId =
+  | "arctic"
+  | "ember"
+  | "obsidian"
+  | "noir"
+  | "gta6"
+  | "demon-slayer"
+  | "your-name";
 
 export interface ThemePreset {
   id: ThemeId;
@@ -130,7 +137,57 @@ export const GTA6_THEME: ThemePreset = {
   swatches: ["#140826", "#ff3b9a", "#22d3ee"],
 };
 
-export const ALL_THEMES: ThemePreset[] = [...CONTRAST_THEMES, GTA6_THEME];
+export const DEMON_SLAYER_THEME: ThemePreset = {
+  id: "demon-slayer",
+  name: "Demon Slayer",
+  contrastLabel: "Water & Crimson",
+  description: "Charcoal slate, water-breathing teal & vermilion",
+  isSpecial: true,
+  spotlightSurface: "dark",
+  zenithColor: "#06090b",
+  midSkyColor: "#0b171b",
+  horizonColor: "#1b1014",
+  auroraStops: ["#14b8a6", "#0284c7", "#dc2626"],
+  auroraIntensity: 0.52,
+  starMix: 0.55,
+  emberMix: 0,
+  gtaMix: 0,
+  accentColor: "#2dd4bf",
+  accentStrong: "#0d9488",
+  accentSoft: "rgba(45, 212, 191, 0.14)",
+  heroGradient: "linear-gradient(135deg, #0b1316 0%, #0f5257 54%, #9f1239 100%)",
+  swatches: ["#0c1012", "#2dd4bf", "#dc2626"],
+};
+
+export const YOUR_NAME_THEME: ThemePreset = {
+  id: "your-name",
+  name: "Your Name",
+  contrastLabel: "Katawaredoki",
+  description: "Midnight indigo, twilight violet & sunset rose",
+  isSpecial: true,
+  spotlightSurface: "dark",
+  zenithColor: "#060919",
+  midSkyColor: "#12173d",
+  horizonColor: "#2c173d",
+  auroraStops: ["#7c3aed", "#ec4899", "#fb923c"],
+  auroraIntensity: 0.54,
+  starMix: 0.92,
+  emberMix: 0,
+  gtaMix: 0,
+  accentColor: "#c084fc",
+  accentStrong: "#9333ea",
+  accentSoft: "rgba(192, 132, 252, 0.16)",
+  heroGradient: "linear-gradient(135deg, #0b102b 0%, #4c1d95 52%, #be185d 84%, #ea580c 100%)",
+  swatches: ["#0b1029", "#a78bfa", "#f472b6"],
+};
+
+export const SPECIAL_THEMES: ThemePreset[] = [
+  GTA6_THEME,
+  DEMON_SLAYER_THEME,
+  YOUR_NAME_THEME,
+];
+
+export const ALL_THEMES: ThemePreset[] = [...CONTRAST_THEMES, ...SPECIAL_THEMES];
 
 export function isThemeId(value: string | null | undefined): value is ThemeId {
   return ALL_THEMES.some((item) => item.id === value);

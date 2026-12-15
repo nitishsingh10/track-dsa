@@ -26,6 +26,7 @@ import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 
 type View = "overview" | "questions" | "topics" | "leaderboard" | "profile";
+type ProfileScrollTarget = "solving-history" | "github";
 type TopicGroup = { topic: string; questions: Question[]; solved: number; easy: number; medium: number; hard: number };
 type Leader = {
   id?: string;
@@ -98,7 +99,19 @@ function getDemoActivity() {
   return map;
 }
 
-function ActivityGrid({ activity, days = 140, unit = "solved" }: { activity: Record<string, number>; days?: number; unit?: string }) {
+type ActivityGridVariant = "theme" | "github";
+
+function ActivityGrid({
+  activity,
+  days = 140,
+  unit = "solved",
+  variant = "theme",
+}: {
+  activity: Record<string, number>;
+  days?: number;
+  unit?: string;
+  variant?: ActivityGridVariant;
+}) {
   const cells = useMemo(() => {
     const result: { date: string; count: number }[] = [];
     const today = new Date(`${todayKey()}T12:00:00Z`);
@@ -120,28 +133,36 @@ function ActivityGrid({ activity, days = 140, unit = "solved" }: { activity: Rec
     if (month !== lastMonth) { months.push({ label: month, column }); lastMonth = month; }
   }
   return (
-    <div className="heatmap-wrap">
-      <div className="heatmap-months" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
-        {months.map((item, i) => <span key={`${item.label}-${i}`} style={{ gridColumn: item.column + 1 }}>{item.label}</span>)}
-      </div>
-      <div className="heatmap-grid" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>
-        {all.map((cell, i) => (
-          <span
-            key={cell?.date ?? `pad-${i}`}
-            className={`heatmap-cell level-${cell ? Math.min(cell.count, 4) : 0}`}
-            style={cell ? ({ "--cell-index": i } as CSSProperties) : undefined}
-            title={cell ? `${cell.count} ${unit} · ${cell.date}` : undefined}
-          />
-        ))}
-      </div>
-      <div className="heatmap-footer">
-        <span>Less</span>
-        <i className="level-0" />
-        <i className="level-1" />
-        <i className="level-2" />
-        <i className="level-3" />
-        <i className="level-4" />
-        <span>More</span>
+    <div className={`heatmap-scroll heatmap-scroll-${variant}`}>
+      <div className={`heatmap-wrap heatmap-${variant}`} data-variant={variant}>
+        <div
+          className="heatmap-months"
+          style={{ gridTemplateColumns: `repeat(${columns}, var(--heatmap-cell-size))` }}
+        >
+          {months.map((item, i) => <span key={`${item.label}-${i}`} style={{ gridColumn: item.column + 1 }}>{item.label}</span>)}
+        </div>
+        <div
+          className="heatmap-grid"
+          style={{ gridTemplateColumns: `repeat(${columns}, var(--heatmap-cell-size))` }}
+        >
+          {all.map((cell, i) => (
+            <span
+              key={cell?.date ?? `pad-${i}`}
+              className={`heatmap-cell level-${cell ? Math.min(cell.count, 4) : 0}`}
+              style={cell ? ({ "--cell-index": i } as CSSProperties) : undefined}
+              title={cell ? `${cell.count} ${unit} · ${cell.date}` : undefined}
+            />
+          ))}
+        </div>
+        <div className="heatmap-footer">
+          <span>Less</span>
+          <i className="level-0" />
+          <i className="level-1" />
+          <i className="level-2" />
+          <i className="level-3" />
+          <i className="level-4" />
+          <span>More</span>
+        </div>
       </div>
     </div>
   );
@@ -222,6 +243,16 @@ export default function Home() {
   const autoSyncKey = useRef("");
   const syncProfileRef = useRef<(platform: Platform) => Promise<void>>(async () => undefined);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const topbarRef = useRef<HTMLElement>(null);
+  const solvingHistoryRef = useRef<HTMLElement>(null);
+  const githubActivityRef = useRef<HTMLElement>(null);
+  const scrollNonceRef = useRef(0);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [pendingScrollTarget, setPendingScrollTarget] = useState<{
+    target: ProfileScrollTarget;
+    nonce: number;
+  } | null>(null);
+  const [highlightedSection, setHighlightedSection] = useState<ProfileScrollTarget | null>(null);
   const [leaderboard, setLeaderboard] = useState<Leader[]>(
     demoLeaderboard.map((entry) => {
       const base: Leader = {
@@ -511,6 +542,7 @@ export default function Home() {
   };
 
   const navigateTo = (id: View) => {
+    setPendingScrollTarget(null);
     if (id === "profile") {
       setPublicProfile(null);
       setPublicSolvedCount(null);
@@ -525,6 +557,74 @@ export default function Home() {
     setView(id);
     setMobileNav(false);
   };
+
+  const navigateToProfileSection = (target: ProfileScrollTarget) => {
+    navigateTo("profile");
+    scrollNonceRef.current += 1;
+    setPendingScrollTarget({ target, nonce: scrollNonceRef.current });
+  };
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (view !== "profile" || !pendingScrollTarget) return;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let cancelled = false;
+    const target = pendingScrollTarget.target;
+
+    const attemptScroll = (retriesLeft: number) => {
+      if (cancelled) return;
+      const element =
+        target === "solving-history" ? solvingHistoryRef.current : githubActivityRef.current;
+
+      if (!element) {
+        if (retriesLeft > 0) {
+          raf1 = window.requestAnimationFrame(() => attemptScroll(retriesLeft - 1));
+        }
+        return;
+      }
+
+      raf2 = window.requestAnimationFrame(() => {
+        if (cancelled) return;
+        const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const topbarHeight = topbarRef.current?.getBoundingClientRect().height ?? 68;
+        const targetTop = element.getBoundingClientRect().top + window.scrollY - topbarHeight - 16;
+
+        window.scrollTo({
+          top: Math.max(0, targetTop),
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+        });
+
+        setHighlightedSection(target);
+        if (highlightTimerRef.current !== null) {
+          window.clearTimeout(highlightTimerRef.current);
+        }
+        highlightTimerRef.current = window.setTimeout(() => {
+          setHighlightedSection((current) => (current === target ? null : current));
+          highlightTimerRef.current = null;
+        }, 1800);
+
+        setPendingScrollTarget(null);
+      });
+    };
+
+    raf1 = window.requestAnimationFrame(() => attemptScroll(6));
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [view, pendingScrollTarget]);
 
   const nav = [
     { id: "overview" as const, label: "Overview", icon: LayoutDashboard },
@@ -609,17 +709,17 @@ export default function Home() {
 
             <div className="sidebar-divider" />
             <div className="sidebar-label">YOUR PLATFORMS</div>
-            <button type="button" className="platform-nav" onClick={() => navigateTo("profile")}>
+            <button type="button" className="platform-nav" onClick={() => navigateToProfileSection("solving-history")}>
               <span className="platform-logo lc-logo">L</span>
               <span>LeetCode</span>
               <span className={`connection-dot ${profile.leetcode_username ? "connected" : ""}`} />
             </button>
-            <button type="button" className="platform-nav" onClick={() => navigateTo("profile")}>
+            <button type="button" className="platform-nav" onClick={() => navigateToProfileSection("solving-history")}>
               <span className="platform-logo gfg-logo">G</span>
               <span>GeeksforGeeks</span>
               <span className={`connection-dot ${profile.gfg_username ? "connected" : ""}`} />
             </button>
-            <button type="button" className="platform-nav" onClick={() => navigateTo("profile")}>
+            <button type="button" className="platform-nav" onClick={() => navigateToProfileSection("github")}>
               <span className="platform-logo gh-logo"><Github size={14} /></span>
               <span>GitHub</span>
               <span className={`connection-dot ${profile.github_username ? "connected" : ""}`} />
@@ -653,7 +753,7 @@ export default function Home() {
 
           {/* Right Main Workspace Column */}
           <div className="template-main">
-            <header className="template-topbar">
+            <header ref={topbarRef} className="template-topbar">
               <div className="topbar-left">
                 <button
                   type="button"
@@ -958,7 +1058,7 @@ export default function Home() {
                       Last 20 weeks <ChevronDown size={13} />
                     </button>
                   </div>
-                  <ActivityGrid activity={activity} />
+                  <ActivityGrid activity={activity} variant="theme" />
                 </section>
 
                 <section className="panel difficulty-panel">
@@ -1066,7 +1166,7 @@ export default function Home() {
                         <small>{profile.github_username ? `@${profile.github_username}` : "Add your username"}</small>
                       </div>
                       {profile.github_username ? (
-                        <button type="button" className="sync-mini" onClick={() => navigateTo("profile")}>
+                        <button type="button" className="sync-mini" onClick={() => navigateToProfileSection("github")}>
                           History <ArrowUpRight size={12} />
                         </button>
                       ) : (
@@ -1537,7 +1637,11 @@ export default function Home() {
                 </section>
               </div>
 
-              <section className="panel solving-history-panel">
+              <section
+                ref={solvingHistoryRef}
+                id="problem-solving-history"
+                className={`panel solving-history-panel ${highlightedSection === "solving-history" ? "is-scroll-highlighted" : ""}`}
+              >
                 <div className="panel-header">
                   <div>
                     <h3>Problem solving history</h3>
@@ -1545,7 +1649,7 @@ export default function Home() {
                   </div>
                   <span className="history-total"><CheckCircle2 size={13} />{displayedSolved} solved</span>
                 </div>
-                <ActivityGrid activity={displayedActivity} />
+                <ActivityGrid activity={displayedActivity} variant="theme" />
                 <div className="history-recent">
                   <div className="history-subhead">RECENT SOLVES</div>
                   {displayedQuestions
@@ -1569,7 +1673,11 @@ export default function Home() {
                 </div>
               </section>
 
-              <section className="panel github-panel">
+              <section
+                ref={githubActivityRef}
+                id="github-activity"
+                className={`panel github-panel ${highlightedSection === "github" ? "is-scroll-highlighted" : ""}`}
+              >
                 <div className="panel-header">
                   <div className="github-title">
                     <span className="github-panel-icon"><Github size={18} /></span>
@@ -1585,7 +1693,7 @@ export default function Home() {
                   )}
                 </div>
                 {displayedProfile.github_username ? (
-                  <ActivityGrid activity={githubActivity} days={367} unit="contributions" />
+                  <ActivityGrid activity={githubActivity} days={367} unit="contributions" variant="github" />
                 ) : (
                   <div className="github-empty">
                     <Github size={20} />
