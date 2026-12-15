@@ -27,6 +27,7 @@ import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 
 type View = "overview" | "questions" | "topics" | "leaderboard" | "profile";
 type ProfileScrollTarget = "solving-history" | "github";
+type NavHistoryState = { view: View; candidate?: Leader | null };
 type TopicGroup = { topic: string; questions: Question[]; solved: number; easy: number; medium: number; hard: number };
 type Leader = {
   id?: string;
@@ -106,44 +107,75 @@ function ActivityGrid({
   days = 140,
   unit = "solved",
   variant = "theme",
+  calendarYear,
 }: {
   activity: Record<string, number>;
   days?: number;
   unit?: string;
   variant?: ActivityGridVariant;
+  calendarYear?: number;
 }) {
   const cells = useMemo(() => {
     const result: { date: string; count: number }[] = [];
+    if (typeof calendarYear === "number") {
+      const cursor = new Date(Date.UTC(calendarYear, 0, 1, 12, 0, 0));
+      const end = new Date(Date.UTC(calendarYear, 11, 31, 12, 0, 0));
+      while (cursor.getTime() <= end.getTime()) {
+        const key = cursor.toISOString().slice(0, 10);
+        result.push({ date: key, count: activity[key] ?? 0 });
+        cursor.setUTCDate(cursor.getUTCDate() + 1);
+      }
+      return result;
+    }
     const today = new Date(`${todayKey()}T12:00:00Z`);
     for (let i = days - 1; i >= 0; i -= 1) {
       const date = new Date(today);
       date.setUTCDate(today.getUTCDate() - i);
-      result.push({ date: date.toISOString().slice(0, 10), count: activity[date.toISOString().slice(0, 10)] ?? 0 });
+      const key = date.toISOString().slice(0, 10);
+      result.push({ date: key, count: activity[key] ?? 0 });
     }
     return result;
-  }, [activity, days]);
-  const pad = new Date(`${cells[0]?.date}T12:00:00`).getDay();
+  }, [activity, days, calendarYear]);
+
+  const pad = cells[0] ? new Date(`${cells[0].date}T12:00:00Z`).getUTCDay() : 0;
   const all = [...Array.from({ length: pad }, () => null), ...cells];
-  const columns = Math.ceil(all.length / 7);
-  const months: { label: string; column: number }[] = [];
-  let lastMonth = "";
-  for (let i = 0; i < cells.length; i += 1) {
-    const month = new Date(`${cells[i].date}T12:00:00`).toLocaleString("en-US", { month: "short" });
-    const column = Math.floor((i + pad) / 7);
-    if (month !== lastMonth) { months.push({ label: month, column }); lastMonth = month; }
-  }
+  const columns = Math.max(1, Math.ceil(all.length / 7));
+
+  const months = useMemo(() => {
+    const raw: { label: string; column: number }[] = [];
+    let lastMonth = -1;
+    for (let i = 0; i < cells.length; i += 1) {
+      const parsed = new Date(`${cells[i].date}T12:00:00Z`);
+      const monthIdx = parsed.getUTCMonth();
+      if (monthIdx !== lastMonth) {
+        const label = parsed.toLocaleString("en-US", { month: "short", timeZone: "UTC" });
+        const column = Math.floor((i + pad) / 7);
+        raw.push({ label, column });
+        lastMonth = monthIdx;
+      }
+    }
+    if (typeof calendarYear !== "number" && raw.length > 1 && raw[1].column - raw[0].column < 2) {
+      return raw.slice(1);
+    }
+    return raw;
+  }, [cells, pad, calendarYear]);
+
   return (
     <div className={`heatmap-scroll heatmap-scroll-${variant}`}>
       <div className={`heatmap-wrap heatmap-${variant}`} data-variant={variant}>
         <div
           className="heatmap-months"
-          style={{ gridTemplateColumns: `repeat(${columns}, var(--heatmap-cell-size))` }}
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         >
-          {months.map((item, i) => <span key={`${item.label}-${i}`} style={{ gridColumn: item.column + 1 }}>{item.label}</span>)}
+          {months.map((item, i) => (
+            <span key={`${item.label}-${i}`} style={{ gridColumn: item.column + 1 }}>
+              {item.label}
+            </span>
+          ))}
         </div>
         <div
           className="heatmap-grid"
-          style={{ gridTemplateColumns: `repeat(${columns}, var(--heatmap-cell-size))` }}
+          style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
         >
           {all.map((cell, i) => (
             <span
@@ -230,11 +262,17 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [topicSearch, setTopicSearch] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [topicPlatformFilter, setTopicPlatformFilter] = useState<"All" | Platform>("All");
+  const [topicDifficultyFilter, setTopicDifficultyFilter] = useState<"All" | Difficulty>("All");
+  const [profilePlatformFilter, setProfilePlatformFilter] = useState<"All" | Platform>("All");
   const [questionFilter, setQuestionFilter] = useState("All");
   const [platformFilter, setPlatformFilter] = useState("All platforms");
   const [syncing, setSyncing] = useState(false);
+  const currentCalendarYear = useMemo(() => Number(todayKey().slice(0, 4)), []);
   const [githubActivity, setGithubActivity] = useState<Record<string, number>>({});
   const [githubMessage, setGithubMessage] = useState("");
+  const [githubYear, setGithubYear] = useState<number>(() => Number(todayKey().slice(0, 4)));
+  const [githubYears, setGithubYears] = useState<number[]>(() => [Number(todayKey().slice(0, 4))]);
   const [publicProfile, setPublicProfile] = useState<UserProfile | null>(null);
   const [publicSolvedKeys, setPublicSolvedKeys] = useState<string[]>([]);
   const [publicSolvedDates, setPublicSolvedDates] = useState<Record<string, string | null>>({});
@@ -313,6 +351,12 @@ export default function Home() {
   useEffect(() => {
     setToday(friendlyDate(new Date(`${todayKey()}T12:00:00Z`)));
     try {
+      const params = new URLSearchParams(window.location.search);
+      const urlView = params.get("view") as View | null;
+      const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
+      const initialView: View = urlView && validViews.has(urlView) ? urlView : "overview";
+      if (initialView !== "overview") setView(initialView);
+      window.history.replaceState({ view: initialView, candidate: null } satisfies NavHistoryState, "", window.location.href);
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (isThemeId(savedTheme)) setThemeId(savedTheme);
       const savedQuestions = localStorage.getItem(questionKey);
@@ -321,7 +365,7 @@ export default function Home() {
       if (savedProfile) setProfile({ ...demoProfile, ...JSON.parse(savedProfile) as UserProfile });
     } catch { /* ignore a stale local cache */ }
     void refreshDashboard().then((activeProfile) => {
-      if (activeProfile && !activeProfile.profile_complete) { setView("profile"); setModal("profile"); }
+      if (activeProfile && !activeProfile.profile_complete) { navigateToRef.current("profile", { skipHistory: true }); setModal("profile"); }
     }).catch((error: Error) => notify(error.message));
   }, [refreshDashboard, notify]);
 
@@ -346,38 +390,74 @@ export default function Home() {
 
   useEffect(() => {
     const target = publicProfile ?? profile;
-    if (view !== "profile" || !target.github_username) return;
+    if (view !== "profile") return;
+    if (!target.github_username) {
+      setGithubActivity({});
+      setGithubMessage("");
+      setGithubYears([currentCalendarYear]);
+      return;
+    }
     let alive = true;
     setGithubActivity({});
-    setGithubMessage("Loading GitHub contribution history…");
-    void fetch(`/api/github?username=${encodeURIComponent(target.github_username)}`)
+    setGithubMessage(`Loading GitHub contributions for ${githubYear}…`);
+    void fetch(`/api/github?username=${encodeURIComponent(target.github_username)}&year=${githubYear}`)
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error ?? "GitHub history is unavailable.");
         if (alive) {
           setGithubActivity(payload.activity ?? {});
+          if (Array.isArray(payload.availableYears) && payload.availableYears.length) {
+            setGithubYears(payload.availableYears as number[]);
+          }
           setGithubMessage(payload.source === "contribution-calendar"
-            ? `${Number(payload.totalContributions ?? 0).toLocaleString()} contributions · past year`
-            : "Recent public events · past 30 days");
+            ? `${Number(payload.totalContributions ?? 0).toLocaleString()} contributions · ${githubYear}`
+            : githubYear === currentCalendarYear
+              ? `Recent public events · ${githubYear}`
+              : `Contribution history for ${githubYear} is unavailable in fallback mode`);
         }
       })
       .catch((error: Error) => { if (alive) { setGithubActivity({}); setGithubMessage(error.message); } });
     return () => { alive = false; };
-  }, [view, profile, publicProfile]);
+  }, [view, profile, publicProfile, githubYear, currentCalendarYear]);
 
   const solved = questions.filter((q) => q.solved);
   const displayedProfile = publicProfile ?? profile;
-  const displayedQuestions = publicProfile
-    ? questions.map((question) => ({
-        ...question,
-        solved: publicSolvedKeys.includes(question.problem_key),
-        solved_at: publicSolvedDates[question.problem_key] ?? null,
-      }))
-    : questions;
-  const displayedSolved = publicSolvedCount ?? displayedQuestions.filter((question) => question.solved).length;
-  const displayedActiveDays = new Set(
-    displayedQuestions.filter((question) => question.solved && question.solved_at).map((question) => dateKey(question.solved_at!)),
-  ).size;
+  const displayedQuestions = useMemo(
+    () =>
+      publicProfile
+        ? questions.map((question) => ({
+            ...question,
+            solved: publicSolvedKeys.includes(question.problem_key),
+            solved_at: publicSolvedDates[question.problem_key] ?? null,
+          }))
+        : questions,
+    [publicProfile, questions, publicSolvedKeys, publicSolvedDates],
+  );
+  const filteredProfileQuestions = useMemo(
+    () =>
+      profilePlatformFilter === "All"
+        ? displayedQuestions
+        : displayedQuestions.filter((question) => question.platform === profilePlatformFilter),
+    [displayedQuestions, profilePlatformFilter],
+  );
+  const profileSolvedList = useMemo(
+    () => filteredProfileQuestions.filter((question) => question.solved),
+    [filteredProfileQuestions],
+  );
+  const displayedTrackedCount = filteredProfileQuestions.length;
+  const displayedSolved =
+    profilePlatformFilter === "All" && publicProfile && !session
+      ? (publicSolvedCount ?? profileSolvedList.length)
+      : profileSolvedList.length;
+  const displayedActiveDays = useMemo(
+    () =>
+      new Set(
+        profileSolvedList
+          .filter((question) => question.solved_at)
+          .map((question) => dateKey(question.solved_at!)),
+      ).size,
+    [profileSolvedList],
+  );
   const solvedToday = solved.filter((q) => q.solved_at && dateKey(q.solved_at) === todayKey()).length;
   const progress = Math.min(100, Math.round((solvedToday / Math.max(1, profile.daily_goal)) * 100));
   const activity = useMemo(() => {
@@ -392,11 +472,25 @@ export default function Home() {
     return map;
   }, [solved, session]);
   const displayedActivity = useMemo(() => {
-    if (!publicProfile) return activity;
-    return publicActivity;
-  }, [publicProfile, publicActivity, activity]);
+    if (!publicProfile && profilePlatformFilter === "All") return activity;
+    if (publicProfile && profilePlatformFilter === "All" && !session) return publicActivity;
+    const map: Record<string, number> = {};
+    for (const q of profileSolvedList) {
+      if (q.solved_at) {
+        const key = dateKey(q.solved_at);
+        map[key] = (map[key] ?? 0) + 1;
+      }
+    }
+    return map;
+  }, [publicProfile, profilePlatformFilter, session, activity, publicActivity, profileSolvedList]);
   const streak = activityStreak(activity);
   const displayedStreak = activityStreak(displayedActivity);
+  const missingSelectedPlatformConnection =
+    profilePlatformFilter === "LeetCode"
+      ? !displayedProfile.leetcode_username?.trim()
+      : profilePlatformFilter === "GeeksforGeeks"
+        ? !displayedProfile.gfg_username?.trim()
+        : false;
   const recent = [...solved].sort((a, b) => (b.solved_at ?? "").localeCompare(a.solved_at ?? "")).slice(0, 5);
   const filteredQuestions = questions.filter((q) => {
     const matchesSearch = `${q.title} ${q.topic} ${q.platform}`.toLowerCase().includes(search.toLowerCase());
@@ -404,9 +498,15 @@ export default function Home() {
     const matchesPlatform = platformFilter === "All platforms" || q.platform === platformFilter;
     return matchesSearch && matchesStatus && matchesPlatform;
   });
-  const topicGroups = useMemo<TopicGroup[]>(() => {
+  const matchesTopicFilters = useCallback(
+    (question: Question) =>
+      (topicPlatformFilter === "All" || question.platform === topicPlatformFilter) &&
+      (topicDifficultyFilter === "All" || question.difficulty === topicDifficultyFilter),
+    [topicPlatformFilter, topicDifficultyFilter],
+  );
+  const buildTopicGroups = useCallback((pool: Question[]): TopicGroup[] => {
     const groups = new Map<string, Question[]>();
-    for (const question of questions) {
+    for (const question of pool) {
       const topic = question.topic?.trim() || "Uncategorized";
       const items = groups.get(topic);
       if (items) items.push(question);
@@ -422,52 +522,132 @@ export default function Home() {
         hard: items.filter((question) => question.difficulty === "Hard").length,
       }))
       .sort((a, b) => b.questions.length - a.questions.length || a.topic.localeCompare(b.topic));
-  }, [questions]);
-  const visibleTopicGroups = topicGroups.filter((group) => group.topic.toLowerCase().includes(topicSearch.trim().toLowerCase()));
+  }, []);
+  const topicGroups = useMemo(() => buildTopicGroups(questions), [questions, buildTopicGroups]);
+  const filteredTopicPool = useMemo(() => questions.filter(matchesTopicFilters), [questions, matchesTopicFilters]);
+  const filteredTopicSolvedCount = useMemo(
+    () => filteredTopicPool.filter((question) => question.solved).length,
+    [filteredTopicPool],
+  );
+  const filteredTopicGroups = useMemo(
+    () => buildTopicGroups(filteredTopicPool),
+    [filteredTopicPool, buildTopicGroups],
+  );
+  const visibleTopicGroups = filteredTopicGroups.filter((group) =>
+    group.topic.toLowerCase().includes(topicSearch.trim().toLowerCase()),
+  );
   const activeTopic = selectedTopic ? topicGroups.find((group) => group.topic === selectedTopic) ?? null : null;
-  const topicQuestionList = (activeTopic?.questions ?? []).filter((question) =>
+  const activeTopicFilteredQuestions = useMemo(
+    () => (activeTopic ? activeTopic.questions.filter(matchesTopicFilters) : []),
+    [activeTopic, matchesTopicFilters],
+  );
+  const topicQuestionList = activeTopicFilteredQuestions.filter((question) =>
     `${question.title} ${question.platform} ${question.difficulty}`.toLowerCase().includes(topicSearch.trim().toLowerCase()),
   );
 
-  const openLeaderboardProfile = async (person: Leader) => {
-    setGithubActivity({});
-    setPublicProfile({
-      display_name: person.display_name,
-      leetcode_username: person.leetcode_username ?? "",
-      gfg_username: "",
-      github_username: "",
-      daily_goal: 5,
-      bio: "Showing up every day, one problem at a time.",
-    });
-    setPublicSolvedCount(person.solved_count);
+  const isCandidateSelf = useCallback(
+    (candidate: { id?: string; leetcode_username?: string } | null | undefined) => {
+      if (!candidate) return true;
+      if (session?.id && candidate.id) return candidate.id === session.id;
+      if (profile.leetcode_username && candidate.leetcode_username) {
+        return candidate.leetcode_username.toLowerCase() === profile.leetcode_username.toLowerCase();
+      }
+      return false;
+    },
+    [session?.id, profile.leetcode_username],
+  );
+
+  const pushNavHistory = useCallback((nextView: View, candidate: Leader | null = null) => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (nextView === "overview") params.delete("view");
+    else params.set("view", nextView);
+    if (nextView === "profile" && candidate) {
+      params.set("candidate", candidate.id ?? candidate.leetcode_username ?? candidate.display_name);
+    } else {
+      params.delete("candidate");
+    }
+    const query = params.toString();
+    const nextUrl = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    window.history.pushState({ view: nextView, candidate } satisfies NavHistoryState, "", nextUrl);
+  }, []);
+
+  const clearViewedCandidate = useCallback(() => {
+    setPublicProfile(null);
+    setPublicSolvedCount(null);
     setPublicSolvedKeys([]);
     setPublicSolvedDates({});
     setPublicActivity({});
-    if (person.id && session) {
-      const response = await fetch(`/api/profiles/${encodeURIComponent(person.id)}`);
-      const result = await response.json();
-      if (response.ok) {
-        setPublicProfile(result.profile as UserProfile);
-        const statuses = result.solved as { problem_key: string; solved_at: string | null }[];
-        setPublicSolvedKeys(statuses.map((row) => row.problem_key));
-        setPublicSolvedCount(statuses.length);
-        setPublicSolvedDates(Object.fromEntries(statuses.map((row) => [row.problem_key, row.solved_at])));
-        const daily: Record<string, number> = {};
-        for (const row of statuses) {
-          if (row.solved_at) {
-            const day = dateKey(row.solved_at);
-            daily[day] = (daily[day] ?? 0) + 1;
-          }
-        }
-        setPublicActivity(daily);
-      } else {
-        notify(result.error ?? "Could not load this profile.");
+  }, []);
+
+  const navigateTo = useCallback(
+    (id: View, options?: { skipHistory?: boolean }) => {
+      setPendingScrollTarget(null);
+      if (id === "profile") clearViewedCandidate();
+      if (id === "topics") {
+        setSelectedTopic(null);
+        setTopicSearch("");
       }
-    } else {
-      setPublicActivity(getDemoActivity());
-    }
-    setView("profile");
-  };
+      setView(id);
+      setMobileNav(false);
+      if (!options?.skipHistory) pushNavHistory(id, null);
+    },
+    [clearViewedCandidate, pushNavHistory],
+  );
+
+  const openLeaderboardProfile = useCallback(
+    async (person: Leader, options?: { skipHistory?: boolean }) => {
+      if (isCandidateSelf(person)) {
+        navigateTo("profile", options);
+        return;
+      }
+      setPendingScrollTarget(null);
+      setGithubActivity({});
+      setGithubMessage("");
+      setGithubYear(currentCalendarYear);
+      setGithubYears([currentCalendarYear]);
+      setPublicProfile({
+        id: person.id,
+        display_name: person.display_name,
+        leetcode_username: person.leetcode_username ?? "",
+        gfg_username: "",
+        github_username: "",
+        daily_goal: 5,
+        bio: "Showing up every day, one problem at a time.",
+      });
+      setPublicSolvedCount(person.solved_count);
+      setPublicSolvedKeys([]);
+      setPublicSolvedDates({});
+      setPublicActivity({});
+      setView("profile");
+      setMobileNav(false);
+      if (!options?.skipHistory) pushNavHistory("profile", person);
+      if (person.id && session) {
+        const response = await fetch(`/api/profiles/${encodeURIComponent(person.id)}`);
+        const result = await response.json();
+        if (response.ok) {
+          setPublicProfile(result.profile as UserProfile);
+          const statuses = result.solved as { problem_key: string; solved_at: string | null }[];
+          setPublicSolvedKeys(statuses.map((row) => row.problem_key));
+          setPublicSolvedCount(statuses.length);
+          setPublicSolvedDates(Object.fromEntries(statuses.map((row) => [row.problem_key, row.solved_at])));
+          const daily: Record<string, number> = {};
+          for (const row of statuses) {
+            if (row.solved_at) {
+              const day = dateKey(row.solved_at);
+              daily[day] = (daily[day] ?? 0) + 1;
+            }
+          }
+          setPublicActivity(daily);
+        } else {
+          notify(result.error ?? "Could not load this profile.");
+        }
+      } else {
+        setPublicActivity(getDemoActivity());
+      }
+    },
+    [isCandidateSelf, navigateTo, pushNavHistory, session, notify, currentCalendarYear],
+  );
 
   const saveProfile = async (next: UserProfile) => {
     if (session) {
@@ -537,25 +717,8 @@ export default function Home() {
     setSession(null);
     setProfile(demoProfile);
     setQuestions(demoQuestions);
-    setView("overview");
+    navigateTo("overview");
     notify("Signed out");
-  };
-
-  const navigateTo = (id: View) => {
-    setPendingScrollTarget(null);
-    if (id === "profile") {
-      setPublicProfile(null);
-      setPublicSolvedCount(null);
-      setPublicSolvedKeys([]);
-      setPublicSolvedDates({});
-      setPublicActivity({});
-    }
-    if (id === "topics") {
-      setSelectedTopic(null);
-      setTopicSearch("");
-    }
-    setView(id);
-    setMobileNav(false);
   };
 
   const navigateToProfileSection = (target: ProfileScrollTarget) => {
@@ -563,6 +726,43 @@ export default function Home() {
     scrollNonceRef.current += 1;
     setPendingScrollTarget({ target, nonce: scrollNonceRef.current });
   };
+
+  const navigateToRef = useRef(navigateTo);
+  const openLeaderboardProfileRef = useRef(openLeaderboardProfile);
+  const leaderboardRef = useRef(leaderboard);
+  useEffect(() => { navigateToRef.current = navigateTo; }, [navigateTo]);
+  useEffect(() => { openLeaderboardProfileRef.current = openLeaderboardProfile; }, [openLeaderboardProfile]);
+  useEffect(() => { leaderboardRef.current = leaderboard; }, [leaderboard]);
+
+  useEffect(() => {
+    const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
+    const onPopState = (event: PopStateEvent) => {
+      const state = event.state as NavHistoryState | null;
+      if (state?.view && validViews.has(state.view)) {
+        if (state.view === "profile" && state.candidate) {
+          void openLeaderboardProfileRef.current(state.candidate, { skipHistory: true });
+        } else {
+          navigateToRef.current(state.view, { skipHistory: true });
+        }
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      const urlView = params.get("view") as View | null;
+      const candidateParam = params.get("candidate");
+      if (urlView === "profile" && candidateParam) {
+        const match = leaderboardRef.current.find(
+          (m) => (m.id ?? m.leetcode_username ?? m.display_name) === candidateParam,
+        );
+        if (match) {
+          void openLeaderboardProfileRef.current(match, { skipHistory: true });
+          return;
+        }
+      }
+      navigateToRef.current(urlView && validViews.has(urlView) ? urlView : "overview", { skipHistory: true });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -646,6 +846,8 @@ export default function Home() {
     [leaderboard],
   );
 
+  const isViewingOwnProfile = view === "profile" && (!publicProfile || isCandidateSelf(publicProfile));
+  const isNavItemActive = (id: View) => (id === "profile" ? isViewingOwnProfile : view === id);
   const remainingToday = Math.max(0, profile.daily_goal - solvedToday);
   const firstName = profile.display_name.split(" ")[0] || "Coder";
   const heroGradient = activeTheme.heroGradient;
@@ -697,7 +899,7 @@ export default function Home() {
                 <button
                   key={id}
                   type="button"
-                  className={`sidebar-nav-item ${view === id ? "active" : ""}`}
+                  className={`sidebar-nav-item ${isNavItemActive(id) ? "active" : ""}`}
                   onClick={() => navigateTo(id)}
                 >
                   <Icon size={16} />
@@ -766,7 +968,11 @@ export default function Home() {
                 <div className="breadcrumb">
                   <span>Workspace</span>
                   <ChevronRight size={13} />
-                  <strong>{nav.find((item) => item.id === view)?.label}</strong>
+                  <strong>
+                    {view === "profile" && !isViewingOwnProfile
+                      ? "Member profile"
+                      : nav.find((item) => item.id === view)?.label}
+                  </strong>
                 </div>
               </div>
 
@@ -780,7 +986,7 @@ export default function Home() {
                     value={search}
                     onChange={(event) => {
                       setSearch(event.target.value);
-                      if (event.target.value) setView("questions");
+                      if (event.target.value && view !== "questions") navigateTo("questions");
                     }}
                   />
                   <kbd>⌘K</kbd>
@@ -912,7 +1118,7 @@ export default function Home() {
                         />
                       </div>
                       <div className="dock-actions">
-                        <button type="button" className="button button-secondary" onClick={() => setView("questions")}>
+                        <button type="button" className="button button-secondary" onClick={() => navigateTo("questions")}>
                           <span>Explore</span>
                           <ArrowRight size={14} />
                         </button>
@@ -942,7 +1148,7 @@ export default function Home() {
                           type="button"
                           className="bento-play-btn"
                           aria-label="Start practicing questions"
-                          onClick={() => setView("questions")}
+                          onClick={() => navigateTo("questions")}
                         >
                           <Play size={14} fill="currentColor" />
                         </button>
@@ -961,7 +1167,7 @@ export default function Home() {
                       </p>
                       <div className="bento-obsidian-foot">
                         <span>{solved.length} solved total</span>
-                        <button type="button" className="link-button" style={{ color: "var(--obsidian-link)" }} onClick={() => setView("topics")}>
+                        <button type="button" className="link-button" style={{ color: "var(--obsidian-link)" }} onClick={() => navigateTo("topics")}>
                           Explore topics <ArrowRight size={12} />
                         </button>
                       </div>
@@ -1094,7 +1300,7 @@ export default function Home() {
                     <button
                       type="button"
                       className="link-button"
-                      onClick={() => { setView("questions"); setQuestionFilter("Solved"); }}
+                      onClick={() => { navigateTo("questions"); setQuestionFilter("Solved"); }}
                     >
                       View all <ArrowRight size={13} />
                     </button>
@@ -1302,7 +1508,7 @@ export default function Home() {
                   <div className="eyebrow"><span className="live-dot" />PRACTICE WITH A PLAN</div>
                   <h1>
                     <BlurText text={activeTopic ? activeTopic.topic : "Explore Topics"} animateBy="words" />
-                    {activeTopic && <span className="count-chip">{activeTopic.questions.length}</span>}
+                    {activeTopic && <span className="count-chip">{activeTopicFilteredQuestions.length}</span>}
                   </h1>
                   <p className="heading-subtitle">
                     {activeTopic ? "Build confidence one pattern at a time." : "Choose a topic to find the right problem for your next session."}
@@ -1321,30 +1527,60 @@ export default function Home() {
                     <div className="topics-banner-icon"><Layers3 size={22} /></div>
                     <div className="topics-banner-copy">
                       <span>YOUR PRACTICE MAP</span>
-                      <h2><AnimatedMetric value={topicGroups.length} /> topics, one clear next step.</h2>
+                      <h2><AnimatedMetric value={filteredTopicGroups.length} /> topics, one clear next step.</h2>
                       <p>Find a pattern, work through its questions, and watch your progress grow.</p>
                     </div>
                     <div className="topics-banner-stats">
-                      <div><strong><AnimatedMetric value={questions.length} /></strong><span>questions</span></div>
-                      <div><strong><AnimatedMetric value={solved.length} /></strong><span>solved</span></div>
-                      <div><strong><AnimatedMetric value={Math.max(0, questions.length - solved.length)} /></strong><span>to explore</span></div>
+                      <div><strong><AnimatedMetric value={filteredTopicPool.length} /></strong><span>questions</span></div>
+                      <div><strong><AnimatedMetric value={filteredTopicSolvedCount} /></strong><span>solved</span></div>
+                      <div><strong><AnimatedMetric value={Math.max(0, filteredTopicPool.length - filteredTopicSolvedCount)} /></strong><span>to explore</span></div>
                     </div>
                   </section>
 
                   <div className="topics-toolbar">
                     <div>
                       <h2>All topics <span>{visibleTopicGroups.length}</span></h2>
-                      <p>Sorted by number of questions</p>
+                      <p>Sorted by number of matching questions</p>
                     </div>
-                    <label className="search-box topic-search">
-                      <Search size={14} />
-                      <input
-                        value={topicSearch}
-                        onChange={(event) => setTopicSearch(event.target.value)}
-                        placeholder="Find a topic..."
-                        aria-label="Find a topic"
-                      />
-                    </label>
+                    <div className="topics-controls">
+                      <div className="topics-filter-group" role="group" aria-label="Filter topics by platform">
+                        <span className="filter-group-label">Platform</span>
+                        {(["All", "LeetCode", "GeeksforGeeks"] as const).map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            className={`filter-pill-btn ${topicPlatformFilter === option ? "active" : ""}`}
+                            aria-pressed={topicPlatformFilter === option}
+                            onClick={() => setTopicPlatformFilter(option)}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="topics-filter-group" role="group" aria-label="Filter topics by difficulty">
+                        <span className="filter-group-label">Difficulty</span>
+                        {(["All", "Easy", "Medium", "Hard"] as const).map((option) => (
+                          <button
+                            key={option}
+                            type="button"
+                            className={`filter-pill-btn ${topicDifficultyFilter === option ? "active" : ""}`}
+                            aria-pressed={topicDifficultyFilter === option}
+                            onClick={() => setTopicDifficultyFilter(option)}
+                          >
+                            {option}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="search-box topic-search">
+                        <Search size={14} />
+                        <input
+                          value={topicSearch}
+                          onChange={(event) => setTopicSearch(event.target.value)}
+                          placeholder="Find a topic..."
+                          aria-label="Find a topic"
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   {visibleTopicGroups.length ? (
@@ -1413,8 +1649,30 @@ export default function Home() {
                     </div>
                   ) : (
                     <div className="panel empty-state">
-                      <strong>{topicGroups.length ? "No topics match that search" : "Your topic map is ready to fill"}</strong>
-                      <p>{topicGroups.length ? "Try another topic name." : "Sync the shared question sheet to organize questions by topic."}</p>
+                      <strong>
+                        {topicGroups.length
+                          ? "No topics match the selected filters"
+                          : "Your topic map is ready to fill"}
+                      </strong>
+                      <p>
+                        {topicGroups.length
+                          ? "Try adjusting the platform, difficulty, or topic search filters."
+                          : "Sync the shared question sheet to organize questions by topic."}
+                      </p>
+                      {(topicPlatformFilter !== "All" || topicDifficultyFilter !== "All" || topicSearch.trim()) && (
+                        <button
+                          type="button"
+                          className="button button-secondary"
+                          style={{ marginTop: 12 }}
+                          onClick={() => {
+                            setTopicPlatformFilter("All");
+                            setTopicDifficultyFilter("All");
+                            setTopicSearch("");
+                          }}
+                        >
+                          Reset filters
+                        </button>
+                      )}
                     </div>
                   )}
                 </>
@@ -1424,17 +1682,27 @@ export default function Home() {
                     <div className="topic-detail-intro">
                       <span className="topic-card-icon"><Layers3 size={18} /></span>
                       <div>
-                        <strong>{activeTopic.solved} of {activeTopic.questions.length} solved</strong>
+                        <strong>
+                          {activeTopicFilteredQuestions.filter((q) => q.solved).length} of {activeTopicFilteredQuestions.length} solved
+                        </strong>
                         <span>Make steady progress through {activeTopic.topic}.</span>
                       </div>
                       <div className="topic-detail-progress">
-                        <i style={{ width: `${Math.round((activeTopic.solved / Math.max(1, activeTopic.questions.length)) * 100)}%` }} />
+                        <i
+                          style={{
+                            width: `${Math.round(
+                              (activeTopicFilteredQuestions.filter((q) => q.solved).length /
+                                Math.max(1, activeTopicFilteredQuestions.length)) *
+                                100,
+                            )}%`,
+                          }}
+                        />
                       </div>
                     </div>
                     <div className="topic-detail-difficulty">
-                      <span><i className="easy-dot" />{activeTopic.easy} Easy</span>
-                      <span><i className="medium-dot" />{activeTopic.medium} Medium</span>
-                      <span><i className="hard-dot" />{activeTopic.hard} Hard</span>
+                      <span><i className="easy-dot" />{activeTopicFilteredQuestions.filter((q) => q.difficulty === "Easy").length} Easy</span>
+                      <span><i className="medium-dot" />{activeTopicFilteredQuestions.filter((q) => q.difficulty === "Medium").length} Medium</span>
+                      <span><i className="hard-dot" />{activeTopicFilteredQuestions.filter((q) => q.difficulty === "Hard").length} Hard</span>
                     </div>
                   </div>
 
@@ -1442,10 +1710,38 @@ export default function Home() {
                     <div className="question-toolbar">
                       <div className="question-tabs">
                         <button type="button" className="selected">
-                          <BookOpen size={14} />All questions<span>{activeTopic.questions.length}</span>
+                          <BookOpen size={14} />Matching questions<span>{activeTopicFilteredQuestions.length}</span>
                         </button>
                       </div>
-                      <div className="question-tools">
+                      <div className="question-tools topic-detail-tools">
+                        <div className="topics-filter-group" role="group" aria-label="Filter topic questions by platform">
+                          <span className="filter-group-label">Platform</span>
+                          {(["All", "LeetCode", "GeeksforGeeks"] as const).map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              className={`filter-pill-btn ${topicPlatformFilter === option ? "active" : ""}`}
+                              aria-pressed={topicPlatformFilter === option}
+                              onClick={() => setTopicPlatformFilter(option)}
+                            >
+                              {option}
+                            </button>
+                          ))}
+                        </div>
+                        <div className="topics-filter-group" role="group" aria-label="Filter topic questions by difficulty">
+                          <span className="filter-group-label">Difficulty</span>
+                          {(["All", "Easy", "Medium", "Hard"] as const).map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              className={`filter-pill-btn ${topicDifficultyFilter === option ? "active" : ""}`}
+                              aria-pressed={topicDifficultyFilter === option}
+                              onClick={() => setTopicDifficultyFilter(option)}
+                            >
+                              {option}
+                            </button>
+                          ))}
+                        </div>
                         <label className="search-box question-search">
                           <Search size={14} />
                           <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Find in this topic..." />
@@ -1484,10 +1780,14 @@ export default function Home() {
                           ))}
                         </tbody>
                       </table>
-                      {!topicQuestionList.length && <div className="empty-state">No questions match that search.</div>}
+                      {!topicQuestionList.length && (
+                        <div className="empty-state">
+                          No questions match the selected platform, difficulty, or search filters.
+                        </div>
+                      )}
                     </div>
                     <div className="table-footer">
-                      <span>Showing <strong>{topicQuestionList.length}</strong> of {activeTopic.questions.length} questions</span>
+                      <span>Showing <strong>{topicQuestionList.length}</strong> of {activeTopicFilteredQuestions.length} matching questions</span>
                       <button type="button" onClick={() => { setSelectedTopic(null); setTopicSearch(""); }}>
                         <ChevronLeft size={14} /> Back to all topics
                       </button>
@@ -1510,22 +1810,23 @@ export default function Home() {
             <>
               <div className="page-heading">
                 <div>
-                  <div className="eyebrow"><span className="live-dot" />YOUR PUBLIC PROFILE</div>
-                  <h1><BlurText text={publicProfile ? "Member Profile" : "Profile"} animateBy="words" /></h1>
-                  <p className="heading-subtitle">Your progress, your story. Share it with the community.</p>
+                  <div className="eyebrow">
+                    <span className="live-dot" />
+                    {isViewingOwnProfile ? "YOUR PUBLIC PROFILE" : "COMMUNITY MEMBER PROFILE"}
+                  </div>
+                  <h1><BlurText text={isViewingOwnProfile ? "Profile" : "Member Profile"} animateBy="words" /></h1>
+                  <p className="heading-subtitle">
+                    {isViewingOwnProfile
+                      ? "Your progress, your story. Share it with the community."
+                      : "Inspecting candidate solving activity and platform progress."}
+                  </p>
                 </div>
                 <div className="heading-actions">
-                  {publicProfile ? (
+                  {!isViewingOwnProfile ? (
                     <button
                       type="button"
                       className="button button-secondary"
-                      onClick={() => {
-                        setPublicProfile(null);
-                        setPublicSolvedCount(null);
-                        setPublicSolvedKeys([]);
-                        setPublicSolvedDates({});
-                        setPublicActivity({});
-                      }}
+                      onClick={() => navigateTo("profile")}
                     >
                       <ChevronLeft size={15} />My profile
                     </button>
@@ -1566,8 +1867,34 @@ export default function Home() {
                 </div>
                 <div className="profile-stats">
                   <div><strong><AnimatedMetric value={displayedSolved} /></strong><span>Solved</span></div>
+                  <div><strong><AnimatedMetric value={displayedTrackedCount} /></strong><span>Tracked</span></div>
                   <div><strong><AnimatedMetric value={displayedActiveDays} /></strong><span>Active days</span></div>
                   <div><strong><AnimatedMetric value={displayedStreak} /></strong><span>Day streak</span></div>
+                </div>
+              </section>
+
+              <section className="panel profile-filter-bar" aria-label="Filter candidate profile by platform">
+                <div className="profile-filter-copy">
+                  <ListFilter size={14} />
+                  <span>Platform filter</span>
+                  <small>
+                    {profilePlatformFilter === "All"
+                      ? `Showing all ${displayedTrackedCount} tracked questions`
+                      : `${profilePlatformFilter}: ${displayedSolved} of ${displayedTrackedCount} tracked solved`}
+                  </small>
+                </div>
+                <div className="topics-filter-group" role="group" aria-label="Candidate platform filter">
+                  {(["All", "LeetCode", "GeeksforGeeks"] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`filter-pill-btn ${profilePlatformFilter === option ? "active" : ""}`}
+                      aria-pressed={profilePlatformFilter === option}
+                      onClick={() => setProfilePlatformFilter(option)}
+                    >
+                      {option}
+                    </button>
+                  ))}
                 </div>
               </section>
 
@@ -1585,7 +1912,7 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="profile-platform-row">
+                  <div className={`profile-platform-row ${profilePlatformFilter === "LeetCode" ? "is-filtered" : ""}`}>
                     <span className="platform-logo lc-logo">L</span>
                     <div>
                       <strong>LeetCode</strong>
@@ -1598,7 +1925,7 @@ export default function Home() {
                     )}
                   </div>
 
-                  <div className="profile-platform-row">
+                  <div className={`profile-platform-row ${profilePlatformFilter === "GeeksforGeeks" ? "is-filtered" : ""}`}>
                     <span className="platform-logo gfg-logo">G</span>
                     <div>
                       <strong>GeeksforGeeks</strong>
@@ -1629,11 +1956,15 @@ export default function Home() {
                   <div className="panel-header">
                     <div>
                       <h3>Difficulty breakdown</h3>
-                      <p>Questions you’ve completed</p>
+                      <p>
+                        {profilePlatformFilter === "All"
+                          ? "Questions completed across platforms"
+                          : `${profilePlatformFilter} questions completed`}
+                      </p>
                     </div>
                     <PieChart size={16} />
                   </div>
-                  <DifficultyPie questions={displayedQuestions} />
+                  <DifficultyPie questions={filteredProfileQuestions} />
                 </section>
               </div>
 
@@ -1645,17 +1976,23 @@ export default function Home() {
                 <div className="panel-header">
                   <div>
                     <h3>Problem solving history</h3>
-                    <p>Daily practice across your tracked questions</p>
+                    <p>
+                      {profilePlatformFilter === "All"
+                        ? "Daily practice across your tracked questions"
+                        : `${profilePlatformFilter} practice · ${displayedSolved} of ${displayedTrackedCount} tracked solved`}
+                    </p>
                   </div>
                   <span className="history-total"><CheckCircle2 size={13} />{displayedSolved} solved</span>
                 </div>
                 <ActivityGrid activity={displayedActivity} variant="theme" />
                 <div className="history-recent">
-                  <div className="history-subhead">RECENT SOLVES</div>
-                  {displayedQuestions
-                    .filter((question) => question.solved)
+                  <div className="history-subhead">
+                    {profilePlatformFilter === "All" ? "RECENT SOLVES" : `RECENT ${profilePlatformFilter.toUpperCase()} SOLVES`}
+                  </div>
+                  {profileSolvedList
+                    .slice()
                     .sort((a, b) => (b.solved_at ?? "").localeCompare(a.solved_at ?? ""))
-                    .slice(0, 4)
+                    .slice(0, 6)
                     .map((question) => (
                       <a className="history-row" href={question.url} key={question.problem_key} target="_blank" rel="noreferrer">
                         <span className={`recent-check ${question.difficulty.toLowerCase()}`}><Check size={14} /></span>
@@ -1667,8 +2004,16 @@ export default function Home() {
                         <time>{formatShortDate(question.solved_at)}</time>
                       </a>
                     ))}
-                  {!displayedQuestions.some((question) => question.solved) && (
-                    <div className="empty-state">Solved questions from the shared tracker will appear here.</div>
+                  {!profileSolvedList.length && (
+                    <div className="empty-state">
+                      {missingSelectedPlatformConnection
+                        ? `${publicProfile ? "This candidate has" : "You have"} not connected a ${profilePlatformFilter} profile yet.`
+                        : profilePlatformFilter === "All"
+                          ? "Solved questions from the shared tracker will appear here."
+                          : publicProfile && !session
+                            ? `Sign in to view ${profilePlatformFilter}-specific solved questions for this candidate.`
+                            : `No solved ${profilePlatformFilter} questions recorded yet.`}
+                    </div>
                   )}
                 </div>
               </section>
@@ -1687,13 +2032,33 @@ export default function Home() {
                     </div>
                   </div>
                   {displayedProfile.github_username && (
-                    <a className="link-button" href={`https://github.com/${displayedProfile.github_username}`} target="_blank" rel="noreferrer">
-                      Open GitHub <ArrowUpRight size={13} />
-                    </a>
+                    <div className="github-actions">
+                      <label className="filter-select github-year-select">
+                        <CalendarDays size={13} />
+                        <select
+                          aria-label="Select GitHub contribution year"
+                          value={githubYear}
+                          onChange={(event) => setGithubYear(Number(event.target.value))}
+                        >
+                          {githubYears.map((y) => (
+                            <option key={y} value={y}>{y}</option>
+                          ))}
+                        </select>
+                        <ChevronDown size={12} />
+                      </label>
+                      <a className="link-button" href={`https://github.com/${displayedProfile.github_username}`} target="_blank" rel="noreferrer">
+                        Open GitHub <ArrowUpRight size={13} />
+                      </a>
+                    </div>
                   )}
                 </div>
                 {displayedProfile.github_username ? (
-                  <ActivityGrid activity={githubActivity} days={367} unit="contributions" variant="github" />
+                  <ActivityGrid
+                    activity={githubActivity}
+                    unit="contributions"
+                    variant="github"
+                    calendarYear={githubYear}
+                  />
                 ) : (
                   <div className="github-empty">
                     <Github size={20} />
