@@ -1,10 +1,36 @@
 import { getDatabase } from "@/lib/db";
 import { slugFromUrl, type Platform } from "@/lib/data";
+import { dateKeyIST, isValidDifficulty, pointsForDifficulty } from "@/lib/scoring";
 
 type SolvedItem = { title: string; slug: string; url: string; solved_at: string | null };
 
+async function fetchWithRetry(url: string, init: RequestInit, retries = 2): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    try {
+      const response = await fetch(url, init);
+      if (response.status === 429 || response.status >= 500) {
+        if (attempt < retries) {
+          const delayMs = 600 * Math.pow(2, attempt);
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+      }
+      return response;
+    } catch (error) {
+      lastError = error;
+      if (attempt < retries) {
+        const delayMs = 600 * Math.pow(2, attempt);
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+        continue;
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Network request failed after retries.");
+}
+
 async function leetcodeSolved(username: string): Promise<SolvedItem[]> {
-  const response = await fetch("https://leetcode.com/graphql", {
+  const response = await fetchWithRetry("https://leetcode.com/graphql", {
     method: "POST",
     headers: { "content-type": "application/json", referer: "https://leetcode.com/" },
     body: JSON.stringify({
@@ -26,7 +52,7 @@ async function leetcodeSolved(username: string): Promise<SolvedItem[]> {
 }
 
 async function gfgSolved(username: string): Promise<SolvedItem[]> {
-  const response = await fetch("https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/", {
+  const response = await fetchWithRetry("https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/", {
     method: "POST",
     headers: {
       "content-type": "application/json",
@@ -80,32 +106,158 @@ function normalizeSlug(value: string, platform: Platform) {
   return platform === "LeetCode" ? slug.replace(/^\d+-/, "") : slug;
 }
 
+type QuestionRow = {
+  problem_key: string;
+  title: string;
+  url: string;
+  difficulty: string | null;
+  canonical_key: string | null;
+};
+
+type ExistingSolveRow = {
+  problem_key: string;
+  canonical_key: string | null;
+  duplicate_of_problem_key: string | null;
+};
+
 export async function syncPlatformForUser(userId: string, platform: Platform, username: string) {
   const sql = getDatabase();
-  const [submitted, questions] = await Promise.all([
+  const [submitted, rawQuestions, rawExistingSolves] = await Promise.all([
     platform === "LeetCode" ? leetcodeSolved(username) : gfgSolved(username),
-    sql`select problem_key, title, url from public.problems where platform = ${platform}`,
+    sql`
+      select problem_key, title, url, difficulty, canonical_key
+      from public.problems
+      where platform = ${platform}
+    `,
+    sql`
+      select problem_key, canonical_key, duplicate_of_problem_key
+      from public.solved_problems
+      where user_id = ${userId}
+    `,
   ]);
+  const questions = rawQuestions as QuestionRow[];
+  const existingSolves = rawExistingSolves as ExistingSolveRow[];
+
+  const existingByProblemKey = new Set(existingSolves.map((row) => row.problem_key));
+  const primaryByCanonicalKey = new Map<string, string>();
+  for (const row of existingSolves) {
+    if (row.canonical_key && !row.duplicate_of_problem_key) {
+      primaryByCanonicalKey.set(row.canonical_key, row.problem_key);
+    }
+  }
+
   const answersBySlug = new Map<string, SolvedItem>();
   const answersByTitle = new Map<string, SolvedItem>();
   for (const item of submitted) {
     if (item.slug) answersBySlug.set(normalizeSlug(item.slug, platform), item);
     if (item.title) answersByTitle.set(normalizeTitle(item.title), item);
   }
-  const matched: { problem_key: string; solved_at: string | null }[] = [];
-  for (const question of questions as { problem_key: string; title: string; url: string }[]) {
-    const item = answersBySlug.get(normalizeSlug(slugFromUrl(question.url), platform)) ?? answersByTitle.get(normalizeTitle(question.title));
-    if (item) matched.push({ problem_key: question.problem_key, solved_at: item.solved_at });
+
+  const source = platform === "LeetCode" ? "leetcode" : "geeksforgeeks";
+  const matched: {
+    problem_key: string;
+    solved_at: string | null;
+    first_solved_date: string | null;
+    difficulty_snapshot: string | null;
+    difficulty_missing: boolean;
+    overall_points_awarded: number;
+    workload_points: number;
+    canonical_key: string | null;
+    duplicate_of_problem_key: string | null;
+  }[] = [];
+
+  let newSolves = 0;
+  let duplicateCrossPlatform = 0;
+  let missingDifficultyCount = 0;
+
+  for (const question of questions) {
+    const item =
+      answersBySlug.get(normalizeSlug(slugFromUrl(question.url), platform)) ??
+      answersByTitle.get(normalizeTitle(question.title));
+    if (!item) continue;
+
+    const validDiff = isValidDifficulty(question.difficulty);
+    const diffSnapshot = validDiff ? question.difficulty : null;
+    if (!validDiff) missingDifficultyCount += 1;
+
+    const canonicalKey = question.canonical_key?.trim() || null;
+    let duplicateOf: string | null = null;
+    if (canonicalKey && primaryByCanonicalKey.has(canonicalKey)) {
+      const existingOwner = primaryByCanonicalKey.get(canonicalKey)!;
+      if (existingOwner !== question.problem_key) {
+        duplicateOf = existingOwner;
+        duplicateCrossPlatform += 1;
+      }
+    }
+
+    const basePts = validDiff && !duplicateOf ? pointsForDifficulty(diffSnapshot) : 0;
+    const solvedAt = item.solved_at;
+    const firstSolvedDate = solvedAt ? dateKeyIST(solvedAt) : null;
+
+    if (!existingByProblemKey.has(question.problem_key)) {
+      newSolves += 1;
+      if (canonicalKey && !duplicateOf) {
+        primaryByCanonicalKey.set(canonicalKey, question.problem_key);
+      }
+    }
+
+    matched.push({
+      problem_key: question.problem_key,
+      solved_at: solvedAt,
+      first_solved_date: firstSolvedDate,
+      difficulty_snapshot: diffSnapshot,
+      difficulty_missing: !validDiff,
+      overall_points_awarded: basePts,
+      workload_points: basePts,
+      canonical_key: canonicalKey,
+      duplicate_of_problem_key: duplicateOf,
+    });
   }
+
+  // First-solve-only & idempotent insert:
+  // NEVER overwrite existing solved_at, first_solved_date, or awarded points.
+  // Only backfill solved_at/first_solved_date if the existing row had null.
   for (let offset = 0; offset < matched.length; offset += 20) {
-    await Promise.all(matched.slice(offset, offset + 20).map((item) => sql`
-      insert into public.solved_problems (user_id, problem_key, solved_at, source)
-      values (${userId}, ${item.problem_key}, ${item.solved_at}, ${platform === "LeetCode" ? "leetcode" : "geeksforgeeks"})
-      on conflict (user_id, problem_key) do update set solved_at = excluded.solved_at, source = excluded.source
-    `));
+    await Promise.all(
+      matched.slice(offset, offset + 20).map((item) => sql`
+        insert into public.solved_problems (
+          user_id,
+          problem_key,
+          solved_at,
+          source,
+          first_solved_date,
+          difficulty_snapshot,
+          overall_points_awarded,
+          workload_points,
+          canonical_key,
+          duplicate_of_problem_key,
+          difficulty_missing
+        )
+        values (
+          ${userId},
+          ${item.problem_key},
+          ${item.solved_at},
+          ${source},
+          ${item.first_solved_date},
+          ${item.difficulty_snapshot},
+          ${item.overall_points_awarded},
+          ${item.workload_points},
+          ${item.canonical_key},
+          ${item.duplicate_of_problem_key},
+          ${item.difficulty_missing}
+        )
+        on conflict (user_id, problem_key) do update set
+          solved_at = coalesce(public.solved_problems.solved_at, excluded.solved_at),
+          first_solved_date = coalesce(public.solved_problems.first_solved_date, excluded.first_solved_date)
+      `),
+    );
   }
+
   return {
     matched: matched.length,
+    newSolves,
+    duplicateCrossPlatform,
+    missingDifficultyCount,
     scanned: submitted.length,
     untracked: platform === "GeeksforGeeks" ? Math.max(0, submitted.length - matched.length) : undefined,
     coverage: platform === "LeetCode" ? "recent-20" : "all-public-solved",

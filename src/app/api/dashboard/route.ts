@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getDatabase } from "@/lib/db";
-import { computeAllTimeScore, computeStreakFromDates, computeWeeklyScore } from "@/lib/scoring";
+import { getLatestRefreshStatus } from "@/lib/platform-batch-sync";
+import { computeAllTimeScore, computeStreakFromDates, computeWeeklyWorkload } from "@/lib/scoring";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ type RawLeaderRow = {
   weekly_easy: number;
   weekly_medium: number;
   weekly_hard: number;
+  missing_difficulty_count: number;
   solved_days: string[] | null;
 };
 
@@ -26,7 +28,7 @@ export async function GET() {
   if (session?.role !== "user") return NextResponse.json({ error: "Sign in to open your dashboard." }, { status: 401 });
   try {
     const sql = getDatabase();
-    const [profiles, questions, rawLeaders] = await Promise.all([
+    const [profiles, questions, rawLeaders, refreshStatus] = await Promise.all([
       sql`select id, email, display_name, leetcode_username, gfg_username, github_username, daily_goal, bio, profile_complete from public.app_users where id = ${session.sub} limit 1`,
       sql`select p.problem_key, p.title, p.platform, p.difficulty, p.topic, p.url, s.solved_at, (s.problem_key is not null) as solved from public.problems p left join public.solved_problems s on s.problem_key = p.problem_key and s.user_id = ${session.sub} and s.source in ('leetcode', 'geeksforgeeks') order by p.title`,
       sql`
@@ -53,6 +55,9 @@ export async function GET() {
             where s.solved_at >= (date_trunc('week', timezone('Asia/Kolkata', now())) at time zone 'Asia/Kolkata')
               and p.difficulty = 'Hard'
           )::int as weekly_hard,
+          count(s.problem_key) filter (
+            where p.difficulty is null or p.difficulty not in ('Easy', 'Medium', 'Hard')
+          )::int as missing_difficulty_count,
           coalesce(
             array_agg(distinct to_char(s.solved_at at time zone 'Asia/Kolkata', 'YYYY-MM-DD'))
             filter (where s.solved_at is not null),
@@ -64,10 +69,11 @@ export async function GET() {
         where u.profile_complete = true
         group by u.id
       `,
+      getLatestRefreshStatus(),
     ]);
     if (!profiles[0]) return NextResponse.json({ error: "This account is no longer available." }, { status: 401 });
 
-    const leaders = (rawLeaders as RawLeaderRow[])
+    const sorted = (rawLeaders as RawLeaderRow[])
       .map((row) => {
         const streak = computeStreakFromDates(row.solved_days ?? []);
         const base = {
@@ -82,18 +88,30 @@ export async function GET() {
           weekly_easy: row.weekly_easy,
           weekly_medium: row.weekly_medium,
           weekly_hard: row.weekly_hard,
+          missing_difficulty_count: row.missing_difficulty_count,
           streak,
         };
         return {
           ...base,
+          // Cumulative overall points: (Easy × 1) + (Medium × 3) + (Hard × 5)
           score: computeAllTimeScore(base),
-          weekly_score: computeWeeklyScore(base),
+          // Separate weekly workload points (weekly consistency 0..7 is served by /api/weekly-leaderboard)
+          weekly_score: computeWeeklyWorkload(base),
         };
       })
       .sort((a, b) => b.score - a.score || b.solved_count - a.solved_count || a.display_name.localeCompare(b.display_name))
       .slice(0, 50);
 
-    return NextResponse.json({ profile: profiles[0], questions, leaderboard: leaders });
+    // Assign competition ranking for overall leaderboard
+    const leaders = sorted.map((item, idx) => {
+      let rank = idx + 1;
+      if (idx > 0 && item.score === sorted[idx - 1].score) {
+        rank = sorted.findIndex((x) => x.score === item.score) + 1;
+      }
+      return { ...item, rank };
+    });
+
+    return NextResponse.json({ profile: profiles[0], questions, leaderboard: leaders, refreshStatus });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not load the dashboard." }, { status: 503 });
   }

@@ -1,3 +1,7 @@
+export const IST_TIMEZONE = "Asia/Kolkata";
+
+export type ScoreDifficulty = "Easy" | "Medium" | "Hard";
+
 export type ScoreBreakdownInput = {
   solved_count?: number;
   solved_this_week?: number;
@@ -10,30 +14,96 @@ export type ScoreBreakdownInput = {
   streak?: number;
   score?: number;
   weekly_score?: number;
+  missing_difficulty_count?: number;
+};
+
+/**
+ * Unified difficulty weights for BOTH overall cumulative scoring and daily workload points.
+ * Identical for LeetCode and GeeksforGeeks.
+ */
+export const DIFFICULTY_POINTS: Record<ScoreDifficulty, number> = {
+  Easy: 1,
+  Medium: 3,
+  Hard: 5,
 };
 
 export const SCORE_WEIGHTS = {
-  easy: 10,
-  medium: 20,
-  hard: 40,
-  weeklySolveBonus: 6,
-  streakAllTimeBonus: 5,
-  streakWeeklyBonus: 4,
-  fallbackAvgDifficultyPts: 18,
+  easy: DIFFICULTY_POINTS.Easy,
+  medium: DIFFICULTY_POINTS.Medium,
+  hard: DIFFICULTY_POINTS.Hard,
+  maxWeeklyPoints: 7,
 } as const;
 
-export function todayDateKeyIST(reference = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(reference);
+export function pointsForDifficulty(difficulty: string | null | undefined): number {
+  if (difficulty === "Easy") return DIFFICULTY_POINTS.Easy;
+  if (difficulty === "Medium") return DIFFICULTY_POINTS.Medium;
+  if (difficulty === "Hard") return DIFFICULTY_POINTS.Hard;
+  return 0;
+}
+
+export function isValidDifficulty(difficulty: string | null | undefined): difficulty is ScoreDifficulty {
+  return difficulty === "Easy" || difficulty === "Medium" || difficulty === "Hard";
+}
+
+/**
+ * Returns YYYY-MM-DD in Asia/Kolkata (IST) for any Date or ISO timestamp.
+ */
+export function dateKeyIST(reference: Date | string = new Date()): string {
+  const date = typeof reference === "string" ? new Date(reference) : reference;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: IST_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function todayDateKeyIST(reference: Date = new Date()): string {
+  return dateKeyIST(reference);
+}
+
+export function addDaysToDateKey(dateKey: string, days: number): string {
+  const cursor = new Date(`${dateKey}T12:00:00Z`);
+  cursor.setUTCDate(cursor.getUTCDate() + days);
+  return cursor.toISOString().slice(0, 10);
+}
+
+export function tomorrowDateKeyIST(reference: Date = new Date()): string {
+  return addDaysToDateKey(todayDateKeyIST(reference), 1);
+}
+
+/**
+ * Returns the Monday (weekStart) and Sunday (weekEnd) YYYY-MM-DD bounds
+ * in Asia/Kolkata containing the given dateKey or Date.
+ */
+export function getWeekBoundsIST(reference: Date | string = new Date()): {
+  weekStart: string;
+  weekEnd: string;
+  days: string[];
+} {
+  const key = typeof reference === "string" && /^\d{4}-\d{2}-\d{2}$/.test(reference)
+    ? reference
+    : dateKeyIST(reference);
+  const cursor = new Date(`${key}T12:00:00Z`);
+  const dayOfWeek = cursor.getUTCDay(); // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  const diffToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+  const weekStart = addDaysToDateKey(key, diffToMonday);
+  const days = Array.from({ length: 7 }, (_, i) => addDaysToDateKey(weekStart, i));
+  return {
+    weekStart,
+    weekEnd: days[6],
+    days,
+  };
 }
 
 /**
  * Counts consecutive active solving days ending today (or yesterday in Asia/Kolkata).
  */
-export function computeStreakFromDates(dateKeys: Iterable<string>): number {
+export function computeStreakFromDates(dateKeys: Iterable<string>, reference: Date = new Date()): number {
   const active = new Set(dateKeys);
   if (active.size === 0) return 0;
 
-  const cursor = new Date(`${todayDateKeyIST()}T12:00:00Z`);
+  const cursor = new Date(`${todayDateKeyIST(reference)}T12:00:00Z`);
   let key = cursor.toISOString().slice(0, 10);
 
   if (!active.has(key)) {
@@ -51,38 +121,32 @@ export function computeStreakFromDates(dateKeys: Iterable<string>): number {
   return streak;
 }
 
+/**
+ * Cumulative overall points formula:
+ * Overall points = (Easy × 1) + (Medium × 3) + (Hard × 5)
+ * Never resets weekly. Missing difficulties contribute 0 and are never guessed.
+ */
 export function computeAllTimeScore(member: ScoreBreakdownInput): number {
-  const hasDifficultyBreakdown =
-    typeof member.easy_count === "number" ||
-    typeof member.medium_count === "number" ||
-    typeof member.hard_count === "number";
-
-  const difficultyPts = hasDifficultyBreakdown
-    ? (member.easy_count ?? 0) * SCORE_WEIGHTS.easy +
-      (member.medium_count ?? 0) * SCORE_WEIGHTS.medium +
-      (member.hard_count ?? 0) * SCORE_WEIGHTS.hard
-    : (member.solved_count ?? 0) * SCORE_WEIGHTS.fallbackAvgDifficultyPts;
-
   const total =
-    difficultyPts +
-    (member.solved_this_week ?? 0) * SCORE_WEIGHTS.weeklySolveBonus +
-    (member.streak ?? 0) * SCORE_WEIGHTS.streakAllTimeBonus;
+    (member.easy_count ?? 0) * SCORE_WEIGHTS.easy +
+    (member.medium_count ?? 0) * SCORE_WEIGHTS.medium +
+    (member.hard_count ?? 0) * SCORE_WEIGHTS.hard;
+  return Number(total);
+}
 
-  return Number(total.toFixed(2));
+/**
+ * Weekly workload points (sum of difficulty weights for first-time solves this week).
+ * NOTE: Weekly *consistency* points (0..7) are separate and computed in accountability.ts.
+ */
+export function computeWeeklyWorkload(member: ScoreBreakdownInput): number {
+  return (
+    (member.weekly_easy ?? 0) * SCORE_WEIGHTS.easy +
+    (member.weekly_medium ?? 0) * SCORE_WEIGHTS.medium +
+    (member.weekly_hard ?? 0) * SCORE_WEIGHTS.hard
+  );
 }
 
 export function computeWeeklyScore(member: ScoreBreakdownInput): number {
-  const hasWeeklyBreakdown =
-    typeof member.weekly_easy === "number" ||
-    typeof member.weekly_medium === "number" ||
-    typeof member.weekly_hard === "number";
-
-  const weeklyDifficultyPts = hasWeeklyBreakdown
-    ? (member.weekly_easy ?? 0) * SCORE_WEIGHTS.easy +
-      (member.weekly_medium ?? 0) * SCORE_WEIGHTS.medium +
-      (member.weekly_hard ?? 0) * SCORE_WEIGHTS.hard
-    : (member.solved_this_week ?? 0) * SCORE_WEIGHTS.fallbackAvgDifficultyPts;
-
-  const total = weeklyDifficultyPts + (member.streak ?? 0) * SCORE_WEIGHTS.streakWeeklyBonus;
-  return Number(total.toFixed(2));
+  if (typeof member.weekly_score === "number") return member.weekly_score;
+  return computeWeeklyWorkload(member);
 }
