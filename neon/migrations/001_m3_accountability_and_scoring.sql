@@ -81,6 +81,19 @@ create table if not exists public.daily_targets (
 create index if not exists daily_targets_user_effective_idx
   on public.daily_targets (user_id, effective_date desc);
 
+-- 4b. Append-only audit trail for unlimited same-day changes to tomorrow's target
+create table if not exists public.daily_target_changes (
+  id bigserial primary key,
+  user_id uuid not null references public.app_users (id) on delete cascade,
+  effective_date date not null,
+  previous_target_points integer,
+  new_target_points integer not null check (new_target_points > 0),
+  saved_at timestamptz not null default now()
+);
+
+create index if not exists daily_target_changes_user_saved_idx
+  on public.daily_target_changes (user_id, saved_at desc);
+
 -- 5. Scheduled refresh history & overlap lock
 create table if not exists public.refresh_runs (
   id uuid primary key default gen_random_uuid(),

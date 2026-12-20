@@ -399,7 +399,11 @@ export default function MovableLeaderboard({
         <section className="lb-staircase-stage" aria-label="Horizontal staircase overall leaderboard">
           {rankedOverall.length ? (
             <div className="lb-staircase-scroll">
-              <div className="lb-staircase-track" role="list">
+              <div
+                className={`lb-staircase-track ${rankedOverall.length <= 4 ? "is-fit-grid" : "is-scroll-row"}`}
+                style={{ "--lb-count": rankedOverall.length } as React.CSSProperties}
+                role="list"
+              >
                 {rankedOverall.map((person, index) => {
                   const activeScore = person.score;
                   const rankRatio = rankedOverall.length > 1 ? index / (rankedOverall.length - 1) : 0;
@@ -516,7 +520,11 @@ export default function MovableLeaderboard({
               <div className="panel empty-state">Loading weekly consistency rankings…</div>
             ) : rankedWeekly.length ? (
               <div className="lb-staircase-scroll">
-                <div className="lb-staircase-track" role="list">
+                <div
+                  className={`lb-staircase-track ${rankedWeekly.length <= 4 ? "is-fit-grid" : "is-scroll-row"}`}
+                  style={{ "--lb-count": rankedWeekly.length } as React.CSSProperties}
+                  role="list"
+                >
                   {rankedWeekly.map((person, index) => {
                     const rankRatio = rankedWeekly.length > 1 ? index / (rankedWeekly.length - 1) : 0;
                     const scoreDrop = 1 - person.weeklyPoints / 7;

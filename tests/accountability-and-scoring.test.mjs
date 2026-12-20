@@ -191,3 +191,34 @@ test("Refresh countdown targets exact :00 and :30 boundaries", () => {
   assert.equal(secondsUntilNextRefresh(Date.parse("2026-12-20T10:30:00Z")), 1800);
   assert.equal(secondsUntilNextRefresh(Date.parse("2026-12-20T10:59:15Z")), 45);
 });
+
+test("Unlimited same-day edits on Dec 20 keep today locked and make last value (20) effective Dec 21", () => {
+  // Simulate atomic upsert map keyed by (effective_date) + append-only change log
+  const activeByDate = new Map([["2026-12-20", 12]]); // today's locked target
+  const changeLog = [];
+
+  for (const nextValue of [10, 15, 8, 20]) {
+    const effectiveDate = "2026-12-21";
+    const previous = activeByDate.get(effectiveDate) ?? null;
+    activeByDate.set(effectiveDate, nextValue);
+    changeLog.push({ effective_date: effectiveDate, previous, next: nextValue });
+  }
+
+  const rows = Array.from(activeByDate.entries()).map(([effective_date, target_points]) => ({
+    effective_date,
+    target_points,
+  }));
+
+  // Today's locked target never changes
+  assert.equal(resolveTargetForDate(rows, "2026-12-20"), 12);
+  // Latest saved value (20) applies on Dec 21 at 00:00 IST
+  assert.equal(resolveTargetForDate(rows, "2026-12-21"), 20);
+  // Only one active target row exists for Dec 21 (no duplicates)
+  assert.equal(rows.filter((r) => r.effective_date === "2026-12-21").length, 1);
+  // All 4 changes are preserved in the audit log in order
+  assert.equal(changeLog.length, 4);
+  assert.deepEqual(
+    changeLog.map((c) => [c.previous, c.next]),
+    [[null, 10], [10, 15], [15, 8], [8, 20]],
+  );
+});

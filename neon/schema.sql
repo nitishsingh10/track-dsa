@@ -52,6 +52,15 @@ create table if not exists public.daily_targets (
   primary key (user_id, effective_date)
 );
 
+create table if not exists public.daily_target_changes (
+  id bigserial primary key,
+  user_id uuid not null references public.app_users (id) on delete cascade,
+  effective_date date not null,
+  previous_target_points integer,
+  new_target_points integer not null check (new_target_points > 0),
+  saved_at timestamptz not null default now()
+);
+
 create table if not exists public.refresh_runs (
   id uuid primary key default gen_random_uuid(),
   trigger_source text not null default 'cron' check (trigger_source in ('cron', 'manual')),
@@ -111,6 +120,8 @@ create index if not exists solved_problems_solved_at_idx
   on public.solved_problems (solved_at desc);
 create index if not exists daily_targets_user_effective_idx
   on public.daily_targets (user_id, effective_date desc);
+create index if not exists daily_target_changes_user_saved_idx
+  on public.daily_target_changes (user_id, saved_at desc);
 create unique index if not exists refresh_runs_single_running_idx
   on public.refresh_runs (status)
   where status = 'running';
