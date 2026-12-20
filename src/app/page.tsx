@@ -23,6 +23,7 @@ import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import TiltedCard from "@/components/react-bits/TiltedCard";
 import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
+import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 
 type View = "overview" | "questions" | "topics" | "leaderboard" | "profile";
@@ -317,6 +318,7 @@ export default function Home() {
   );
   const [today, setToday] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState<RefreshStatusSummary | null>(null);
 
   // Theme State (4 Contrast Systems + Special GTA VI)
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -345,6 +347,7 @@ export default function Home() {
     setProfile({ ...demoProfile, ...nextProfile });
     setQuestions((data.questions ?? []).map((item: Question) => ({ ...item, platform: item.platform as Platform, difficulty: item.difficulty as Difficulty })));
     setLeaderboard((data.leaderboard ?? []).map((person: Leader) => ({ ...person, initials: initials(person.display_name), accent: "mint" })));
+    if (data.refreshStatus) setRefreshStatus(data.refreshStatus as RefreshStatusSummary);
     return nextProfile;
   }, []);
 
@@ -1802,6 +1805,8 @@ export default function Home() {
             <MovableLeaderboard
               members={leaderboard}
               currentUsername={profile.leetcode_username}
+              isSignedIn={Boolean(session)}
+              refreshStatus={refreshStatus}
               onInspectMember={(member) => void openLeaderboardProfile(member)}
             />
           )}

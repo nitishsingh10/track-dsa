@@ -12,10 +12,19 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await syncAllPlatformProfiles();
-    const failed = Object.values(result.platforms).reduce((total, platform) => total + platform.failed, 0);
-    return NextResponse.json({ ...result, completedAt: new Date().toISOString() }, { status: failed ? 500 : 200 });
+    const result = await syncAllPlatformProfiles("cron");
+    if (result.skippedOverlap) {
+      return NextResponse.json(
+        { ...result, message: "Skipped because another refresh is currently running.", completedAt: new Date().toISOString() },
+        { status: 202 },
+      );
+    }
+    const statusCode = result.status === "failed" ? 500 : 200;
+    return NextResponse.json({ ...result, completedAt: new Date().toISOString() }, { status: statusCode });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Scheduled profile sync failed." }, { status: 500 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "Scheduled profile sync failed." },
+      { status: 500 },
+    );
   }
 }
