@@ -398,128 +398,66 @@
     radial-gradient(50% 35% at 78% 18%, rgba(147, 197, 253, 0.15), transparent 70%);
 }
 
-/* 8. Special Edition — Christmas (Pine, Holly Crimson & Candlelight Gold) */
-[data-theme="christmas"] {
+/* 8. Special Edition — Winter (Glacial Sky, Frost Cyan & Snowfall) */
+[data-theme="winter"] {
   color-scheme: dark;
-  --surface-canvas: rgba(4, 15, 10, 0.24);
-  --surface-sidebar: rgba(6, 20, 14, 0.80);
-  --surface-topbar: rgba(6, 20, 14, 0.62);
-  --surface-card: rgba(9, 26, 18, 0.80);
-  --surface-hero: rgba(8, 24, 17, 0.78);
-  --surface-hero-row: rgba(52, 211, 153, 0.05);
-  --surface-hero-row-hover: rgba(244, 63, 94, 0.14);
-  --surface-hero-you: rgba(244, 63, 94, 0.18);
-  --surface-soft: rgba(14, 37, 26, 0.78);
-  --surface-muted: rgba(21, 50, 36, 0.84);
-  --surface-obsidian: rgba(7, 17, 13, 0.92);
-  --surface-obsidian-soft: rgba(15, 31, 23, 0.94);
-  --surface-popover: rgba(8, 22, 16, 0.97);
+  --surface-canvas: rgba(5, 13, 28, 0.24);
+  --surface-sidebar: rgba(7, 18, 38, 0.78);
+  --surface-topbar: rgba(7, 18, 38, 0.60);
+  --surface-card: rgba(11, 25, 50, 0.78);
+  --surface-hero: rgba(10, 23, 46, 0.76);
+  --surface-hero-row: rgba(125, 211, 252, 0.055);
+  --surface-hero-row-hover: rgba(125, 211, 252, 0.14);
+  --surface-hero-you: rgba(125, 211, 252, 0.18);
+  --surface-soft: rgba(17, 36, 68, 0.76);
+  --surface-muted: rgba(25, 49, 88, 0.82);
+  --surface-obsidian: rgba(7, 15, 32, 0.92);
+  --surface-obsidian-soft: rgba(14, 28, 54, 0.94);
+  --surface-popover: rgba(9, 20, 42, 0.97);
 
-  --ink-primary: #f3fbf7;
-  --ink-secondary: #cbe2d6;
-  --ink-muted: #88a898;
-  --obsidian-link: #fbbf24;
-  --obsidian-chip-bg: rgba(244, 63, 94, 0.20);
+  --ink-primary: #f4faff;
+  --ink-secondary: #cbe2f5;
+  --ink-muted: #88a7c7;
+  --obsidian-link: #bae6fd;
+  --obsidian-chip-bg: rgba(125, 211, 252, 0.20);
 
-  --accent: #f43f5e;
-  --accent-strong: #be123c;
-  --accent-fill: linear-gradient(135deg, #059669 0%, #be123c 56%, #d97706 100%);
-  --accent-soft: rgba(244, 63, 94, 0.16);
-  --accent-glow: rgba(244, 63, 94, 0.30);
-  --accent-weight: 78%;
-
-  --rank-1: #fbbf24;
-  --rank-2: #34d399;
-  --rank-3: #fb7185;
-  --rank-badge-ink: #04120c;
-
-  --easy: #34d399;
-  --easy-bg: rgba(52, 211, 153, 0.15);
-  --medium: #fbbf24;
-  --medium-bg: rgba(251, 191, 36, 0.15);
-  --hard: #fb7185;
-  --hard-bg: rgba(251, 113, 133, 0.16);
-
-  --line: rgba(52, 211, 153, 0.19);
-  --line-soft: rgba(52, 211, 153, 0.10);
-  --shadow-card: 0 18px 44px -20px rgba(2, 10, 6, 0.78), inset 0 1px 0 rgba(251, 191, 36, 0.08);
-  --shadow-dock: 0 18px 40px -16px rgba(2, 10, 6, 0.80);
-  --heatmap-0: #0c2117;
-  --heatmap-1: #065f46;
-  --heatmap-2: #10b981;
-  --heatmap-3: #e11d48;
-  --heatmap-4: #fbbf24;
-}
-[data-theme="christmas"] .realworld-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(62% 40% at 16% 88%, rgba(225, 29, 72, 0.15), transparent 70%),
-    radial-gradient(58% 42% at 84% 18%, rgba(16, 185, 129, 0.15), transparent 72%);
-}
-
-/* 9. Special Edition — New Year (Midnight Champagne & Celebration) */
-[data-theme="new-year"] {
-  color-scheme: dark;
-  --surface-canvas: rgba(5, 7, 20, 0.24);
-  --surface-sidebar: rgba(8, 11, 29, 0.80);
-  --surface-topbar: rgba(8, 11, 29, 0.62);
-  --surface-card: rgba(12, 17, 42, 0.80);
-  --surface-hero: rgba(11, 15, 38, 0.78);
-  --surface-hero-row: rgba(251, 191, 36, 0.05);
-  --surface-hero-row-hover: rgba(251, 191, 36, 0.13);
-  --surface-hero-you: rgba(251, 191, 36, 0.17);
-  --surface-soft: rgba(20, 26, 62, 0.78);
-  --surface-muted: rgba(30, 38, 84, 0.84);
-  --surface-obsidian: rgba(7, 9, 24, 0.92);
-  --surface-obsidian-soft: rgba(16, 20, 48, 0.94);
-  --surface-popover: rgba(10, 14, 34, 0.97);
-
-  --ink-primary: #fdfbf5;
-  --ink-secondary: #d8d4e8;
-  --ink-muted: #9a96b8;
-  --obsidian-link: #fde68a;
-  --obsidian-chip-bg: rgba(251, 191, 36, 0.20);
-
-  --accent: #fbbf24;
-  --accent-strong: #d97706;
-  --accent-fill: linear-gradient(135deg, #4f46e5 0%, #9333ea 48%, #d97706 100%);
-  --accent-soft: rgba(251, 191, 36, 0.16);
-  --accent-glow: rgba(251, 191, 36, 0.30);
-  --accent-weight: 78%;
+  --accent: #7dd3fc;
+  --accent-strong: #0284c7;
+  --accent-fill: linear-gradient(135deg, #0369a1 0%, #38bdf8 56%, #818cf8 100%);
+  --accent-soft: rgba(125, 211, 252, 0.16);
+  --accent-glow: rgba(125, 211, 252, 0.30);
+  --accent-weight: 76%;
 
   --rank-1: #fde047;
-  --rank-2: #e2e8f0;
-  --rank-3: #f59e0b;
-  --rank-badge-ink: #080b1c;
+  --rank-2: #e0f2fe;
+  --rank-3: #93c5fd;
+  --rank-badge-ink: #051224;
 
-  --easy: #38bdf8;
-  --easy-bg: rgba(56, 189, 248, 0.15);
-  --medium: #a78bfa;
-  --medium-bg: rgba(167, 139, 250, 0.16);
-  --hard: #fbbf24;
-  --hard-bg: rgba(251, 191, 36, 0.16);
+  --easy: #5eead4;
+  --easy-bg: rgba(94, 234, 212, 0.15);
+  --medium: #7dd3fc;
+  --medium-bg: rgba(125, 211, 252, 0.16);
+  --hard: #a5b4fc;
+  --hard-bg: rgba(165, 180, 252, 0.16);
 
-  --line: rgba(251, 191, 36, 0.18);
-  --line-soft: rgba(251, 191, 36, 0.09);
-  --shadow-card: 0 18px 44px -20px rgba(2, 4, 16, 0.78), inset 0 1px 0 rgba(253, 230, 138, 0.09);
-  --shadow-dock: 0 18px 40px -16px rgba(2, 4, 16, 0.80);
-  --heatmap-0: #111636;
-  --heatmap-1: #3730a3;
-  --heatmap-2: #7c3aed;
-  --heatmap-3: #d97706;
-  --heatmap-4: #fde047;
+  --line: rgba(125, 211, 252, 0.19);
+  --line-soft: rgba(125, 211, 252, 0.10);
+  --shadow-card: 0 18px 44px -20px rgba(2, 9, 22, 0.76), inset 0 1px 0 rgba(224, 242, 254, 0.09);
+  --shadow-dock: 0 18px 40px -16px rgba(2, 9, 22, 0.78);
+  --heatmap-0: #0c1d38;
+  --heatmap-1: #075985;
+  --heatmap-2: #0ea5e9;
+  --heatmap-3: #7dd3fc;
+  --heatmap-4: #e0f2fe;
 }
-[data-theme="new-year"] .realworld-backdrop::after {
+[data-theme="winter"] .realworld-backdrop::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(66% 42% at 50% 98%, rgba(217, 119, 6, 0.16), transparent 68%),
-    radial-gradient(54% 38% at 78% 18%, rgba(167, 139, 250, 0.16), transparent 72%);
+    radial-gradient(66% 42% at 20% 88%, rgba(56, 189, 248, 0.15), transparent 70%),
+    radial-gradient(56% 40% at 82% 18%, rgba(165, 243, 252, 0.14), transparent 72%);
 }
 
 /* Theme-Exclusive Hover & Focus Effects (Your Name Aurora & Demon Slayer Flame) */
@@ -1834,35 +1772,20 @@ h1, h2, h3, p { margin-top: 0; }
 .theme-special-card[data-special-theme="your-name"] .theme-gta-badge {
   color: #fde68a;
 }
-.theme-special-card[data-special-theme="christmas"] {
-  border-color: rgba(244, 63, 94, 0.38);
-  background: linear-gradient(125deg, rgba(5, 32, 20, 0.94) 0%, rgba(15, 81, 50, 0.76) 52%, rgba(190, 18, 60, 0.66) 86%, rgba(217, 119, 6, 0.50) 100%);
+.theme-special-card[data-special-theme="winter"] {
+  border-color: rgba(125, 211, 252, 0.38);
+  background: linear-gradient(125deg, rgba(8, 24, 46, 0.94) 0%, rgba(3, 105, 161, 0.76) 54%, rgba(56, 189, 248, 0.56) 86%, rgba(186, 230, 253, 0.42) 100%);
 }
-.theme-special-card[data-special-theme="christmas"]:hover {
-  border-color: #f43f5e;
-  box-shadow: 0 10px 26px -10px rgba(244, 63, 94, 0.44);
+.theme-special-card[data-special-theme="winter"]:hover {
+  border-color: #7dd3fc;
+  box-shadow: 0 10px 26px -10px rgba(125, 211, 252, 0.46);
 }
-.theme-special-card[data-special-theme="christmas"].active {
-  border-color: #34d399;
-  box-shadow: 0 0 0 1px #34d399, 0 12px 28px -10px rgba(244, 63, 94, 0.50);
+.theme-special-card[data-special-theme="winter"].active {
+  border-color: #e0f2fe;
+  box-shadow: 0 0 0 1px #e0f2fe, 0 12px 28px -10px rgba(125, 211, 252, 0.54);
 }
-.theme-special-card[data-special-theme="christmas"] .theme-gta-badge {
-  color: #fde68a;
-}
-.theme-special-card[data-special-theme="new-year"] {
-  border-color: rgba(251, 191, 36, 0.38);
-  background: linear-gradient(125deg, rgba(11, 16, 38, 0.94) 0%, rgba(55, 48, 163, 0.76) 52%, rgba(180, 83, 9, 0.62) 86%, rgba(251, 191, 36, 0.48) 100%);
-}
-.theme-special-card[data-special-theme="new-year"]:hover {
-  border-color: #fbbf24;
-  box-shadow: 0 10px 26px -10px rgba(251, 191, 36, 0.44);
-}
-.theme-special-card[data-special-theme="new-year"].active {
-  border-color: #fde047;
-  box-shadow: 0 0 0 1px #fde047, 0 12px 28px -10px rgba(251, 191, 36, 0.52);
-}
-.theme-special-card[data-special-theme="new-year"] .theme-gta-badge {
-  color: #fde047;
+.theme-special-card[data-special-theme="winter"] .theme-gta-badge {
+  color: #e0f2fe;
 }
 .theme-gta-badge {
   display: inline-flex;
