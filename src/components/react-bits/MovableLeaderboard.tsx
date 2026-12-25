@@ -7,9 +7,9 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Coffee,
   HelpCircle,
+  RefreshCw,
   Trophy,
   Users,
 } from "lucide-react";
@@ -79,6 +79,9 @@ interface MovableLeaderboardProps {
   currentUsername?: string;
   isSignedIn?: boolean;
   refreshStatus?: RefreshStatusSummary | null;
+  refreshTick?: number;
+  isRefreshing?: boolean;
+  onRefreshLeaderboard?: () => void;
   onInspectMember: (member: LeaderboardMember) => void;
 }
 
@@ -95,30 +98,6 @@ function memberInitials(name: string) {
 
 export function computeMemberScore(member: LeaderboardMember): number {
   return member.score ?? computeAllTimeScore(member);
-}
-
-/**
- * Exact :00 and :30 clock boundaries every hour (IST = UTC+5:30, so :00/:30 IST === :00/:30 UTC).
- */
-export function secondsUntilNextProfileRefresh(nowMs: number) {
-  const now = new Date(nowMs);
-  const next = new Date(nowMs);
-  const minute = now.getUTCMinutes();
-  if (minute < 30) {
-    next.setUTCMinutes(30, 0, 0);
-  } else {
-    next.setUTCHours(now.getUTCHours() + 1, 0, 0, 0);
-  }
-  return Math.max(0, Math.ceil((next.getTime() - nowMs) / 1000));
-}
-
-function formatCountdown(totalSeconds: number) {
-  const hours = Math.floor(totalSeconds / 3600);
-  const minutes = Math.floor((totalSeconds % 3600) / 60);
-  const seconds = totalSeconds % 60;
-  return hours
-    ? `${hours}h ${String(minutes).padStart(2, "0")}m`
-    : `${minutes}m ${String(seconds).padStart(2, "0")}s`;
 }
 
 function formatTimestampIST(iso?: string | null) {
@@ -145,11 +124,13 @@ export default function MovableLeaderboard({
   currentUsername,
   isSignedIn = false,
   refreshStatus,
+  refreshTick = 0,
+  isRefreshing = false,
+  onRefreshLeaderboard,
   onInspectMember,
 }: MovableLeaderboardProps) {
   const [boardPeriod, setBoardPeriod] = useState<BoardPeriod>("all-time");
   const [showScoreInfo, setShowScoreInfo] = useState(false);
-  const [nowMs, setNowMs] = useState<number | null>(null);
 
   // Weekly consistency state (independent from All-Time overall points)
   const currentBounds = useMemo(() => getWeekBoundsIST(), []);
@@ -161,12 +142,6 @@ export default function MovableLeaderboard({
   const [weeklyLoading, setWeeklyLoading] = useState(false);
   const [weeklyRefreshStatus, setWeeklyRefreshStatus] = useState<RefreshStatusSummary | null>(null);
   const [weeklyFinalized, setWeeklyFinalized] = useState(false);
-
-  useEffect(() => {
-    setNowMs(Date.now());
-    const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, []);
 
   const loadWeeklyLeaderboard = useCallback(
     async (weekStart: string) => {
@@ -195,11 +170,10 @@ export default function MovableLeaderboard({
     if (boardPeriod === "weekly" && isSignedIn) {
       void loadWeeklyLeaderboard(selectedWeekStart);
     }
-  }, [boardPeriod, selectedWeekStart, isSignedIn, loadWeeklyLeaderboard]);
+  }, [boardPeriod, selectedWeekStart, isSignedIn, refreshTick, loadWeeklyLeaderboard]);
 
   const effectiveRefresh = weeklyRefreshStatus ?? refreshStatus ?? null;
-  const nextRefreshIn =
-    nowMs === null ? "—" : formatCountdown(secondsUntilNextProfileRefresh(nowMs));
+  const syncingNow = isRefreshing || effectiveRefresh?.status === "running";
 
   // Overall (All-Time) ranked list with competition ranking
   const rankedOverall = useMemo(() => {
@@ -297,15 +271,10 @@ export default function MovableLeaderboard({
           </div>
 
           <div className="lb-meta-pills">
-            <span
-              className="lb-status-pill"
-              role="timer"
-              title="Scheduled at exact :00 and :30 IST every hour."
-              aria-label={`Next scheduled profile refresh in ${nextRefreshIn}`}
-            >
-              <Clock size={12} />
-              <span>Next refresh</span>
-              <strong>{nextRefreshIn}</strong>
+            <span className="lb-status-pill" aria-live="polite">
+              <span className="lb-live-dot" aria-hidden="true" />
+              <span>Feed</span>
+              <strong>{syncingNow ? "Syncing…" : "Live"}</strong>
             </span>
             <span className="lb-status-pill">
               <Users size={12} />
@@ -338,24 +307,34 @@ export default function MovableLeaderboard({
           </div>
         </div>
 
-        {/* Refresh status strip distinguishing last attempted, last successful, and status */}
+        {/* Live dynamic refresh strip */}
         <div className="lb-refresh-strip" aria-label="Refresh status">
-          <span>
-            Status:{" "}
-            <strong className={`lb-refresh-status is-${effectiveRefresh?.status ?? "idle"}`}>
-              {effectiveRefresh?.status === "success"
-                ? "Healthy"
-                : effectiveRefresh?.status === "partial_failure"
-                  ? "Partial Failure"
-                  : effectiveRefresh?.status === "failed"
-                    ? "Failed"
-                    : effectiveRefresh?.status === "running"
-                      ? "Syncing…"
-                      : "Scheduled (:00 / :30 IST)"}
-            </strong>
-          </span>
-          <span>Last attempted: <strong>{formatTimestampIST(effectiveRefresh?.lastAttemptedAt)}</strong></span>
-          <span>Last successful: <strong>{formatTimestampIST(effectiveRefresh?.lastSuccessfulAt)}</strong></span>
+          <div className="lb-refresh-meta">
+            <span>
+              Status:{" "}
+              <strong className={`lb-refresh-status is-${syncingNow ? "running" : effectiveRefresh?.status ?? "success"}`}>
+                {syncingNow
+                  ? "Syncing profiles…"
+                  : effectiveRefresh?.status === "partial_failure"
+                    ? "Partial Failure"
+                    : effectiveRefresh?.status === "failed"
+                      ? "Failed"
+                      : "Live"}
+              </strong>
+            </span>
+            <span>Last synced: <strong>{formatTimestampIST(effectiveRefresh?.lastSuccessfulAt ?? effectiveRefresh?.lastAttemptedAt)}</strong></span>
+          </div>
+          {isSignedIn && onRefreshLeaderboard && (
+            <button
+              type="button"
+              className="lb-sync-now-btn"
+              onClick={onRefreshLeaderboard}
+              disabled={syncingNow}
+            >
+              <RefreshCw size={12} className={syncingNow ? "spin" : ""} />
+              <span>{syncingNow ? "Syncing…" : "Sync now"}</span>
+            </button>
+          )}
         </div>
 
         {boardPeriod === "weekly" && (

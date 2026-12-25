@@ -28,6 +28,8 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uStarMix;
   uniform float uEmberMix;
   uniform float uGtaMix;
+  uniform float uSnowMix;
+  uniform float uFireworkMix;
   uniform vec3 uZenith;
   uniform vec3 uMidSky;
   uniform vec3 uHorizon;
@@ -167,6 +169,54 @@ const FRAGMENT_SHADER = /* glsl */ `
       }
     }
 
+    // Christmas gentle drifting winter snowfall
+    if (uSnowMix > 0.005) {
+      for (int layer = 0; layer < 2; layer++) {
+        float scale = layer == 0 ? 28.0 : 46.0;
+        float fallSpeed = layer == 0 ? 0.085 : 0.055;
+        float swayAmp = layer == 0 ? 0.36 : 0.24;
+        vec2 snowUv = uv + (uPointer - 0.5) * (layer == 0 ? 0.014 : 0.007) + ptrSwirl * ptrField * 0.25;
+        vec2 sGrid = vec2(snowUv.x * aspect * scale, snowUv.y * scale + uTime * fallSpeed * scale);
+        vec2 sCell = floor(sGrid);
+        vec2 sLocal = fract(sGrid) - 0.5;
+        float sRnd = hash(sCell + float(layer) * 31.7);
+        if (sRnd > 0.885) {
+          float driftX = sin(uTime * (0.9 + sRnd * 1.4) + sRnd * 40.0) * swayAmp;
+          float driftY = (hash(sCell + 7.3) - 0.5) * 0.35;
+          float dFlake = length(sLocal - vec2(driftX, driftY));
+          float radius = layer == 0 ? 0.16 : 0.12;
+          float flake = smoothstep(radius, 0.02, dFlake) * (0.45 + 0.45 * sRnd);
+          col += vec3(0.92, 0.97, 1.0) * flake * uSnowMix * (layer == 0 ? 0.42 : 0.26);
+        }
+      }
+    }
+
+    // New Year midnight champagne firework bursts & rising sparklers
+    if (uFireworkMix > 0.005) {
+      for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float cycle = 5.4 + fi * 1.3;
+        float phase = fract(uTime / cycle + fi * 0.37);
+        float seed = floor(uTime / cycle + fi * 0.37);
+        vec2 center = vec2(
+          0.20 + 0.60 * hash(vec2(seed + fi * 3.1, 1.7)),
+          0.46 + 0.36 * hash(vec2(seed + fi * 5.9, 9.2))
+        ) - (uPointer - 0.5) * 0.012;
+        vec2 delta = (uv - center) * vec2(aspect, 1.0);
+        float dist = length(delta);
+        float angle = atan(delta.y, delta.x);
+        float radius = 0.02 + phase * 0.19;
+        float fade = smoothstep(0.0, 0.14, phase) * (1.0 - smoothstep(0.35, 1.0, phase));
+        float rays = pow(max(0.0, cos(angle * (10.0 + fi * 2.0) + seed * 6.0)), 6.0);
+        float ring = exp(-pow((dist - radius) * 34.0, 2.0)) * (0.28 + 0.95 * rays);
+        float core = exp(-dist * dist * 160.0) * (1.0 - smoothstep(0.0, 0.35, phase));
+        vec3 burstCol = i == 0
+          ? vec3(1.0, 0.80, 0.32)
+          : (i == 1 ? vec3(0.72, 0.58, 1.0) : vec3(0.35, 0.84, 1.0));
+        col += burstCol * (ring * 0.58 + core * 0.35) * fade * uFireworkMix;
+      }
+    }
+
     // Subtle film dither to prevent banding
     col += (hash(gl_FragCoord.xy + fract(uTime)) - 0.5) * 0.006;
 
@@ -259,6 +309,8 @@ export default function Aurora({ theme, amplitude = 1.0, speed = 1.0 }: AuroraPr
     const uStarMix = gl.getUniformLocation(program, "uStarMix");
     const uEmberMix = gl.getUniformLocation(program, "uEmberMix");
     const uGtaMix = gl.getUniformLocation(program, "uGtaMix");
+    const uSnowMix = gl.getUniformLocation(program, "uSnowMix");
+    const uFireworkMix = gl.getUniformLocation(program, "uFireworkMix");
     const uZenith = gl.getUniformLocation(program, "uZenith");
     const uMidSky = gl.getUniformLocation(program, "uMidSky");
     const uHorizon = gl.getUniformLocation(program, "uHorizon");
@@ -291,6 +343,8 @@ export default function Aurora({ theme, amplitude = 1.0, speed = 1.0 }: AuroraPr
     let curStarMix = init.starMix;
     let curEmberMix = init.emberMix;
     let curGtaMix = init.gtaMix;
+    let curSnowMix = init.snowMix ?? 0;
+    let curFireworkMix = init.fireworkMix ?? 0;
     let curPtrX = 0.32;
     let curPtrY = 0.42;
     let targetPtrX = 0.32;
@@ -339,6 +393,8 @@ export default function Aurora({ theme, amplitude = 1.0, speed = 1.0 }: AuroraPr
       curStarMix = lerpNum(curStarMix, target.starMix, blend);
       curEmberMix = lerpNum(curEmberMix, target.emberMix, blend);
       curGtaMix = lerpNum(curGtaMix, target.gtaMix, blend);
+      curSnowMix = lerpNum(curSnowMix, target.snowMix ?? 0, blend);
+      curFireworkMix = lerpNum(curFireworkMix, target.fireworkMix ?? 0, blend);
 
       gl.uniform2f(uPointer, curPtrX, curPtrY);
       gl.uniform1f(uPointerEnergy, curEnergy);
@@ -348,6 +404,8 @@ export default function Aurora({ theme, amplitude = 1.0, speed = 1.0 }: AuroraPr
       gl.uniform1f(uStarMix, curStarMix);
       gl.uniform1f(uEmberMix, curEmberMix);
       gl.uniform1f(uGtaMix, curGtaMix);
+      gl.uniform1f(uSnowMix, curSnowMix);
+      gl.uniform1f(uFireworkMix, curFireworkMix);
       gl.uniform3fv(uZenith, curZenith);
       gl.uniform3fv(uMidSky, curMid);
       gl.uniform3fv(uHorizon, curHorizon);

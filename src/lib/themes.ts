@@ -5,7 +5,9 @@ export type ThemeId =
   | "noir"
   | "gta6"
   | "demon-slayer"
-  | "your-name";
+  | "your-name"
+  | "christmas"
+  | "new-year";
 
 export interface ThemePreset {
   id: ThemeId;
@@ -22,6 +24,8 @@ export interface ThemePreset {
   starMix: number;
   emberMix: number;
   gtaMix: number;
+  snowMix?: number;
+  fireworkMix?: number;
   accentColor: string;
   accentStrong: string;
   accentSoft: string;
@@ -181,10 +185,60 @@ export const YOUR_NAME_THEME: ThemePreset = {
   swatches: ["#08122b", "#93c5fd", "#f4a6c8"],
 };
 
+export const CHRISTMAS_THEME: ThemePreset = {
+  id: "christmas",
+  name: "Christmas",
+  contrastLabel: "Pine & Holly",
+  description: "Snowy evergreen forest, holly crimson & candlelight gold",
+  isSpecial: true,
+  spotlightSurface: "dark",
+  zenithColor: "#030d09",
+  midSkyColor: "#081c13",
+  horizonColor: "#1b1411",
+  auroraStops: ["#10b981", "#e11d48", "#fbbf24"],
+  auroraIntensity: 0.56,
+  starMix: 0.62,
+  emberMix: 0,
+  gtaMix: 0,
+  snowMix: 1.0,
+  fireworkMix: 0,
+  accentColor: "#f43f5e",
+  accentStrong: "#be123c",
+  accentSoft: "rgba(244, 63, 94, 0.16)",
+  heroGradient: "linear-gradient(135deg, #052014 0%, #0f5132 45%, #be123c 84%, #d97706 100%)",
+  swatches: ["#071811", "#f43f5e", "#34d399"],
+};
+
+export const NEW_YEAR_THEME: ThemePreset = {
+  id: "new-year",
+  name: "New Year",
+  contrastLabel: "Midnight Champagne",
+  description: "Royal midnight sky, champagne gold & firework sparkles",
+  isSpecial: true,
+  spotlightSurface: "dark",
+  zenithColor: "#040612",
+  midSkyColor: "#0c112b",
+  horizonColor: "#241935",
+  auroraStops: ["#fbbf24", "#a78bfa", "#38bdf8"],
+  auroraIntensity: 0.62,
+  starMix: 1.0,
+  emberMix: 0,
+  gtaMix: 0,
+  snowMix: 0,
+  fireworkMix: 1.0,
+  accentColor: "#fbbf24",
+  accentStrong: "#d97706",
+  accentSoft: "rgba(251, 191, 36, 0.16)",
+  heroGradient: "linear-gradient(135deg, #0b1026 0%, #3730a3 46%, #b45309 80%, #fbbf24 100%)",
+  swatches: ["#0a0e24", "#fbbf24", "#a78bfa"],
+};
+
 export const SPECIAL_THEMES: ThemePreset[] = [
   GTA6_THEME,
   DEMON_SLAYER_THEME,
   YOUR_NAME_THEME,
+  CHRISTMAS_THEME,
+  NEW_YEAR_THEME,
 ];
 
 export const ALL_THEMES: ThemePreset[] = [...CONTRAST_THEMES, ...SPECIAL_THEMES];

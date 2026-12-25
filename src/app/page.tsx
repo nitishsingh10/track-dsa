@@ -319,6 +319,9 @@ export default function Home() {
   const [today, setToday] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatusSummary | null>(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [leaderboardRefreshing, setLeaderboardRefreshing] = useState(false);
+  const leaderboardRefreshInFlight = useRef(false);
 
   // Theme State (4 Contrast Systems + Special GTA VI)
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -348,8 +351,43 @@ export default function Home() {
     setQuestions((data.questions ?? []).map((item: Question) => ({ ...item, platform: item.platform as Platform, difficulty: item.difficulty as Difficulty })));
     setLeaderboard((data.leaderboard ?? []).map((person: Leader) => ({ ...person, initials: initials(person.display_name), accent: "mint" })));
     if (data.refreshStatus) setRefreshStatus(data.refreshStatus as RefreshStatusSummary);
+    setRefreshTick((tick) => tick + 1);
     return nextProfile;
   }, []);
+
+  const refreshLeaderboardLive = useCallback(async (force = false) => {
+    if (!session || leaderboardRefreshInFlight.current) return;
+    leaderboardRefreshInFlight.current = true;
+    setLeaderboardRefreshing(true);
+    try {
+      const response = await fetch("/api/leaderboard/refresh", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ force }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (force) throw new Error(result.error ?? "Could not sync leaderboard.");
+        return;
+      }
+      if (result.refreshStatus) setRefreshStatus(result.refreshStatus as RefreshStatusSummary);
+      await refreshDashboard();
+      if (force) {
+        notify(
+          result.skippedOverlap
+            ? "Sync already in progress…"
+            : result.throttled
+              ? "Leaderboard is already up to date"
+              : "Leaderboard synced with latest solves",
+        );
+      }
+    } catch (error) {
+      if (force) notify(error instanceof Error ? error.message : "Could not sync leaderboard.");
+    } finally {
+      leaderboardRefreshInFlight.current = false;
+      setLeaderboardRefreshing(false);
+    }
+  }, [session, refreshDashboard, notify]);
 
   useEffect(() => {
     setToday(friendlyDate(new Date(`${todayKey()}T12:00:00Z`)));
@@ -714,6 +752,31 @@ export default function Home() {
     }, 900);
     return () => window.clearTimeout(timer);
   }, [session, profile.leetcode_username, profile.gfg_username, questions.length]);
+
+  useEffect(() => {
+    if (!session || (view !== "leaderboard" && view !== "overview")) return;
+    if (view === "leaderboard") {
+      void refreshLeaderboardLive(false);
+    }
+    const poll = () => {
+      if (document.visibilityState === "visible") {
+        void refreshDashboard();
+      }
+    };
+    const interval = window.setInterval(poll, 30_000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (view === "leaderboard") void refreshLeaderboardLive(false);
+      else void refreshDashboard();
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+    };
+  }, [session, view, refreshDashboard, refreshLeaderboardLive]);
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -1807,6 +1870,9 @@ export default function Home() {
               currentUsername={profile.leetcode_username}
               isSignedIn={Boolean(session)}
               refreshStatus={refreshStatus}
+              refreshTick={refreshTick}
+              isRefreshing={leaderboardRefreshing}
+              onRefreshLeaderboard={() => void refreshLeaderboardLive(true)}
               onInspectMember={(member) => void openLeaderboardProfile(member)}
             />
           )}
