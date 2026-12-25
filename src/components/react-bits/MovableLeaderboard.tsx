@@ -81,7 +81,6 @@ interface MovableLeaderboardProps {
   refreshStatus?: RefreshStatusSummary | null;
   refreshTick?: number;
   isRefreshing?: boolean;
-  onRefreshLeaderboard?: () => void;
   onInspectMember: (member: LeaderboardMember) => void;
 }
 
@@ -126,7 +125,6 @@ export default function MovableLeaderboard({
   refreshStatus,
   refreshTick = 0,
   isRefreshing = false,
-  onRefreshLeaderboard,
   onInspectMember,
 }: MovableLeaderboardProps) {
   const [boardPeriod, setBoardPeriod] = useState<BoardPeriod>("all-time");
@@ -271,11 +269,12 @@ export default function MovableLeaderboard({
           </div>
 
           <div className="lb-meta-pills">
-            <span className="lb-status-pill" aria-live="polite">
-              <span className="lb-live-dot" aria-hidden="true" />
-              <span>Feed</span>
-              <strong>{syncingNow ? "Syncing…" : "Live"}</strong>
-            </span>
+            {syncingNow && (
+              <span className="lb-status-pill" aria-live="polite">
+                <RefreshCw size={12} className="spin" />
+                <strong>Syncing…</strong>
+              </span>
+            )}
             <span className="lb-status-pill">
               <Users size={12} />
               <span>Members</span>
@@ -307,34 +306,21 @@ export default function MovableLeaderboard({
           </div>
         </div>
 
-        {/* Live dynamic refresh strip */}
+        {/* Live refresh status */}
         <div className="lb-refresh-strip" aria-label="Refresh status">
           <div className="lb-refresh-meta">
             <span>
               Status:{" "}
-              <strong className={`lb-refresh-status is-${syncingNow ? "running" : effectiveRefresh?.status ?? "success"}`}>
-                {syncingNow
-                  ? "Syncing profiles…"
-                  : effectiveRefresh?.status === "partial_failure"
-                    ? "Partial Failure"
-                    : effectiveRefresh?.status === "failed"
-                      ? "Failed"
-                      : "Live"}
+              <strong className={`lb-refresh-status is-${effectiveRefresh?.status ?? "success"}`}>
+                {effectiveRefresh?.status === "partial_failure"
+                  ? "Partial Failure"
+                  : effectiveRefresh?.status === "failed"
+                    ? "Failed"
+                    : "Live"}
               </strong>
             </span>
             <span>Last synced: <strong>{formatTimestampIST(effectiveRefresh?.lastSuccessfulAt ?? effectiveRefresh?.lastAttemptedAt)}</strong></span>
           </div>
-          {isSignedIn && onRefreshLeaderboard && (
-            <button
-              type="button"
-              className="lb-sync-now-btn"
-              onClick={onRefreshLeaderboard}
-              disabled={syncingNow}
-            >
-              <RefreshCw size={12} className={syncingNow ? "spin" : ""} />
-              <span>{syncingNow ? "Syncing…" : "Sync now"}</span>
-            </button>
-          )}
         </div>
 
         {boardPeriod === "weekly" && (

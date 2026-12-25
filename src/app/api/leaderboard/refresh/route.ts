@@ -6,14 +6,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export async function POST(request: Request) {
+export async function POST() {
   const session = await getSession();
   if (session?.role !== "user") {
     return NextResponse.json({ error: "Sign in to refresh the leaderboard." }, { status: 401 });
   }
-
-  const body = (await request.json().catch(() => ({}))) as { force?: unknown };
-  const force = Boolean(body.force);
 
   try {
     const latest = await getLatestRefreshStatus();
@@ -24,7 +21,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const cooldownMs = force ? 8_000 : 25_000;
+    const cooldownMs = 5_000;
     const lastAttemptMs = latest.lastAttemptedAt ? Date.parse(latest.lastAttemptedAt) : NaN;
     if (!Number.isNaN(lastAttemptMs) && Date.now() - lastAttemptMs < cooldownMs) {
       return NextResponse.json({

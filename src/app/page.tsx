@@ -346,7 +346,22 @@ export default function Home() {
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? "Could not load your dashboard.");
     const nextProfile = data.profile as UserProfile;
-    setSession({ id: nextProfile.id!, email: nextProfile.email ?? "", profile_complete: Boolean(nextProfile.profile_complete) });
+    setSession((prev) => {
+      const next = {
+        id: nextProfile.id!,
+        email: nextProfile.email ?? "",
+        profile_complete: Boolean(nextProfile.profile_complete),
+      };
+      if (
+        prev &&
+        prev.id === next.id &&
+        prev.email === next.email &&
+        prev.profile_complete === next.profile_complete
+      ) {
+        return prev;
+      }
+      return next;
+    });
     setProfile({ ...demoProfile, ...nextProfile });
     setQuestions((data.questions ?? []).map((item: Question) => ({ ...item, platform: item.platform as Platform, difficulty: item.difficulty as Difficulty })));
     setLeaderboard((data.leaderboard ?? []).map((person: Leader) => ({ ...person, initials: initials(person.display_name), accent: "mint" })));
@@ -355,39 +370,27 @@ export default function Home() {
     return nextProfile;
   }, []);
 
-  const refreshLeaderboardLive = useCallback(async (force = false) => {
-    if (!session || leaderboardRefreshInFlight.current) return;
+  const sessionId = session?.id ?? null;
+
+  const refreshLeaderboardLive = useCallback(async () => {
+    if (!sessionId || leaderboardRefreshInFlight.current) return;
     leaderboardRefreshInFlight.current = true;
     setLeaderboardRefreshing(true);
     try {
       const response = await fetch("/api/leaderboard/refresh", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ force }),
+        body: "{}",
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (force) throw new Error(result.error ?? "Could not sync leaderboard.");
-        return;
-      }
+      if (!response.ok) return;
       if (result.refreshStatus) setRefreshStatus(result.refreshStatus as RefreshStatusSummary);
       await refreshDashboard();
-      if (force) {
-        notify(
-          result.skippedOverlap
-            ? "Sync already in progress…"
-            : result.throttled
-              ? "Leaderboard is already up to date"
-              : "Leaderboard synced with latest solves",
-        );
-      }
-    } catch (error) {
-      if (force) notify(error instanceof Error ? error.message : "Could not sync leaderboard.");
     } finally {
       leaderboardRefreshInFlight.current = false;
       setLeaderboardRefreshing(false);
     }
-  }, [session, refreshDashboard, notify]);
+  }, [sessionId, refreshDashboard]);
 
   useEffect(() => {
     setToday(friendlyDate(new Date(`${todayKey()}T12:00:00Z`)));
@@ -753,10 +756,23 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [session, profile.leetcode_username, profile.gfg_username, questions.length]);
 
+  const initialSyncDoneForSessionRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!session || (view !== "leaderboard" && view !== "overview")) return;
+    if (!sessionId) {
+      initialSyncDoneForSessionRef.current = null;
+      return;
+    }
+    if (initialSyncDoneForSessionRef.current !== sessionId) {
+      initialSyncDoneForSessionRef.current = sessionId;
+      void refreshLeaderboardLive();
+    }
+  }, [sessionId, refreshLeaderboardLive]);
+
+  useEffect(() => {
+    if (!sessionId || (view !== "leaderboard" && view !== "overview")) return;
     if (view === "leaderboard") {
-      void refreshLeaderboardLive(false);
+      void refreshLeaderboardLive();
     }
     const poll = () => {
       if (document.visibilityState === "visible") {
@@ -766,7 +782,7 @@ export default function Home() {
     const interval = window.setInterval(poll, 30_000);
     const onFocusOrVisible = () => {
       if (document.visibilityState !== "visible") return;
-      if (view === "leaderboard") void refreshLeaderboardLive(false);
+      if (view === "leaderboard") void refreshLeaderboardLive();
       else void refreshDashboard();
     };
     window.addEventListener("focus", onFocusOrVisible);
@@ -776,7 +792,7 @@ export default function Home() {
       window.removeEventListener("focus", onFocusOrVisible);
       document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
-  }, [session, view, refreshDashboard, refreshLeaderboardLive]);
+  }, [sessionId, view, refreshDashboard, refreshLeaderboardLive]);
 
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -1872,7 +1888,6 @@ export default function Home() {
               refreshStatus={refreshStatus}
               refreshTick={refreshTick}
               isRefreshing={leaderboardRefreshing}
-              onRefreshLeaderboard={() => void refreshLeaderboardLive(true)}
               onInspectMember={(member) => void openLeaderboardProfile(member)}
             />
           )}
