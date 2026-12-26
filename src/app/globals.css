@@ -3589,10 +3589,19 @@ h1, h2, h3, p { margin-top: 0; }
   box-shadow: 0 4px 14px -4px var(--accent-glow);
 }
 
+.lb-page {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .lb-staircase-stage {
   position: relative;
   z-index: 2;
-  padding: 20px clamp(12px, 2.4vw, 24px) 16px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 20px clamp(12px, 2vw, 22px) 16px;
   border-radius: 24px;
   border: 1px solid var(--line);
   background: var(--surface-card);
@@ -3615,34 +3624,75 @@ h1, h2, h3, p { margin-top: 0; }
 .lb-staircase-scroll {
   position: relative;
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  overflow-y: visible;
   padding-bottom: 6px;
+  box-sizing: border-box;
 }
 .lb-staircase-track {
   display: flex;
   align-items: flex-end;
   justify-content: flex-start;
-  gap: 16px;
+  gap: clamp(10px, 1.3vw, 16px);
+  width: 100%;
+  min-width: 0;
+  padding: 26px 4px 10px;
+  box-sizing: border-box;
+}
+.lb-staircase-track.is-fit-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--lb-count, 4), minmax(0, 1fr));
+  align-items: end;
+  width: 100%;
+  min-width: 0;
+}
+.lb-staircase-track.is-scroll-row {
+  display: flex;
   min-width: max-content;
-  padding: 24px 6px 10px;
 }
 .lb-stair-slot {
-  flex: 0 0 214px;
-  width: 214px;
+  min-width: 0;
+  width: 100%;
   display: flex;
   align-items: flex-end;
+  box-sizing: border-box;
+}
+.lb-staircase-track.is-scroll-row .lb-stair-slot {
+  flex: 0 0 clamp(188px, 18vw, 224px);
+  width: clamp(188px, 18vw, 224px);
+}
+@media (max-width: 959px) {
+  .lb-staircase-track.is-fit-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .lb-staircase-track.is-fit-grid {
+    display: flex;
+    min-width: max-content;
+    gap: 12px;
+  }
+  .lb-staircase-track.is-fit-grid .lb-stair-slot,
+  .lb-staircase-track.is-scroll-row .lb-stair-slot {
+    flex: 0 0 min(228px, 76vw);
+    width: min(228px, 76vw);
+  }
 }
 .lb-stair-card {
   --rank-color: var(--accent);
   position: relative;
   width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   text-align: center;
-  padding: 28px 18px 18px;
+  padding: 28px clamp(12px, 1.2vw, 18px) 18px;
   border-radius: 20px;
   border: 1.5px solid color-mix(in srgb, var(--rank-color) 65%, var(--line));
   background: var(--surface-card);
@@ -4318,7 +4368,6 @@ h1, h2, h3, p { margin-top: 0; }
   }
   .weekly-board-row { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .weekly-total { display: none; }
-  .lb-stair-slot { flex: 0 0 212px; width: 212px; }
   .lb-mini-stats {
     gap: 5px;
     padding: 4px 8px;
@@ -4711,12 +4760,17 @@ h1, h2, h3, p { margin-top: 0; }
   .question-tabs button,
   .filter-pill-btn,
   .lb-period-tab,
-  .lb-stair-card,
   .dt-save-btn,
   .dt-history-btn
 ) {
   position: relative;
   overflow: hidden;
+  isolation: isolate;
+}
+/* Keep .lb-stair-card overflow visible so the rank crest at top: -16px is never clipped */
+:where([data-theme="your-name"], [data-theme="demon-slayer"]) .lb-stair-card {
+  position: relative;
+  overflow: visible;
   isolation: isolate;
 }
 

@@ -8,6 +8,14 @@ type TargetHistoryItem = {
   target_points: number;
 };
 
+type TargetChangeLogItem = {
+  id: string;
+  effective_date: string;
+  previous_target_points: number | null;
+  new_target_points: number;
+  saved_at: string;
+};
+
 type TargetsResponse = {
   todayIST: string;
   tomorrowIST: string;
@@ -15,6 +23,8 @@ type TargetsResponse = {
   pendingTargetTomorrow: number | null;
   todayWorkload: number;
   history: TargetHistoryItem[];
+  changeLog?: TargetChangeLogItem[];
+  auditLogAvailable?: boolean;
   migrationRequired?: boolean;
   lockMessage: string;
 };
@@ -22,6 +32,19 @@ type TargetsResponse = {
 interface DailyTargetPanelProps {
   isSignedIn: boolean;
   onTargetSaved?: () => void;
+}
+
+function formatSavedTimeIST(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return new Intl.DateTimeFormat("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
 }
 
 export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTargetPanelProps) {
@@ -53,6 +76,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (saving) return;
     setFeedback(null);
     const parsed = Number(inputVal);
     if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 1000) {
@@ -69,6 +93,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) {
+        // Preserve the last confirmed pending target on failure
         setFeedback({ kind: "err", text: json.error ?? "Could not save target." });
         return;
       }
@@ -79,13 +104,24 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
               activeTargetToday: json.activeTargetToday,
               pendingTargetTomorrow: json.pendingTargetTomorrow,
               history: json.history ?? prev.history,
+              changeLog: json.changeLog ?? prev.changeLog,
+              auditLogAvailable: json.auditLogAvailable ?? prev.auditLogAvailable,
+              migrationRequired: false,
             }
           : prev,
       );
-      setFeedback({ kind: "ok", text: json.message ?? "Saved for tomorrow at 00:00 IST." });
+      if (typeof json.pendingTargetTomorrow === "number") {
+        setInputVal(String(json.pendingTargetTomorrow));
+      }
+      setFeedback({
+        kind: "ok",
+        text:
+          json.message ??
+          `Saved! Your new target of ${parsed} workload pts takes effect on ${data?.tomorrowIST ?? "tomorrow"} at 00:00 IST.`,
+      });
       onTargetSaved?.();
     } catch {
-      setFeedback({ kind: "err", text: "Network error while saving target." });
+      setFeedback({ kind: "err", text: "Network error while saving target. Previous value preserved." });
     } finally {
       setSaving(false);
     }
@@ -172,7 +208,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
           </strong>
           <small>
             {pendingTomorrow !== null
-              ? "Scheduled change applies at 00:00 IST."
+              ? "Latest saved value applies at 00:00 IST. Update anytime."
               : "Previous target carries forward automatically if unchanged."}
           </small>
         </div>
@@ -216,7 +252,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
 
       {showHistory && (
         <div className="dt-history-list">
-          <strong>Target Change History (IST)</strong>
+          <strong>Effective Targets by Date (IST)</strong>
           {data?.history?.length ? (
             <ul>
               {data.history.map((item) => (
@@ -228,6 +264,26 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
             </ul>
           ) : (
             <small>No target changes recorded yet.</small>
+          )}
+
+          {data?.changeLog && data.changeLog.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <strong>Recent Change Audit Log (unlimited edits)</strong>
+              <ul>
+                {data.changeLog.map((entry) => (
+                  <li key={entry.id}>
+                    <span>
+                      {formatSavedTimeIST(entry.saved_at)} · eff. {entry.effective_date}
+                    </span>
+                    <strong>
+                      {entry.previous_target_points !== null
+                        ? `${entry.previous_target_points} → ${entry.new_target_points} pts`
+                        : `${entry.new_target_points} pts`}
+                    </strong>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       )}
