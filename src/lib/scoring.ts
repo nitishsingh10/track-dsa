@@ -150,3 +150,20 @@ export function computeWeeklyScore(member: ScoreBreakdownInput): number {
   if (typeof member.weekly_score === "number") return member.weekly_score;
   return computeWeeklyWorkload(member);
 }
+
+/**
+ * Deterministic staircase card height derived solely from final competition rank.
+ * Equal ranks ALWAYS receive identical heights; lower ranks step down progressively.
+ * Never depends on array index, card position, or number of displayed cards.
+ */
+export const LEADERBOARD_CARD_HEIGHT_MAX = 416;
+export const LEADERBOARD_CARD_HEIGHT_MIN = 316;
+export const LEADERBOARD_CARD_HEIGHT_STEP = 26;
+
+export function computeCardHeightForRank(rank: number): number {
+  const safeRank = Math.max(1, Math.floor(Number.isFinite(rank) ? rank : 1));
+  return Math.max(
+    LEADERBOARD_CARD_HEIGHT_MIN,
+    Math.round(LEADERBOARD_CARD_HEIGHT_MAX - (safeRank - 1) * LEADERBOARD_CARD_HEIGHT_STEP),
+  );
+}

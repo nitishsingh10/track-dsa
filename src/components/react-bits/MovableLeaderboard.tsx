@@ -14,7 +14,12 @@ import {
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { computeAllTimeScore, getWeekBoundsIST, SCORE_WEIGHTS } from "@/lib/scoring";
+import {
+  computeAllTimeScore,
+  computeCardHeightForRank,
+  getWeekBoundsIST,
+  SCORE_WEIGHTS,
+} from "@/lib/scoring";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import DailyTargetPanel from "@/components/ui/DailyTargetPanel";
 
@@ -221,7 +226,6 @@ export default function MovableLeaderboard({
 
   const activeCount = boardPeriod === "weekly" ? rankedWeekly.length : rankedOverall.length;
   const topOverall = rankedOverall.length ? Math.max(...rankedOverall.map((m) => m.score)) : 0;
-  const minOverall = rankedOverall.length ? Math.min(...rankedOverall.map((m) => m.score)) : 0;
 
   return (
     <div className="lb-page">
@@ -369,15 +373,9 @@ export default function MovableLeaderboard({
                 style={{ "--lb-count": rankedOverall.length } as React.CSSProperties}
                 role="list"
               >
-                {rankedOverall.map((person, index) => {
+                {rankedOverall.map((person) => {
                   const activeScore = person.score;
-                  const rankRatio = rankedOverall.length > 1 ? index / (rankedOverall.length - 1) : 0;
-                  const scoreDrop =
-                    topOverall > minOverall
-                      ? 1 - (activeScore - minOverall) / (topOverall - minOverall)
-                      : rankRatio;
-                  const drop = rankRatio * 0.55 + scoreDrop * 0.45;
-                  const cardHeight = Math.round(416 - drop * 88);
+                  const cardHeight = computeCardHeightForRank(person.rank);
 
                   const isYou =
                     Boolean(currentUsername) && person.leetcode_username === currentUsername;
@@ -490,11 +488,8 @@ export default function MovableLeaderboard({
                   style={{ "--lb-count": rankedWeekly.length } as React.CSSProperties}
                   role="list"
                 >
-                  {rankedWeekly.map((person, index) => {
-                    const rankRatio = rankedWeekly.length > 1 ? index / (rankedWeekly.length - 1) : 0;
-                    const scoreDrop = 1 - person.weeklyPoints / 7;
-                    const drop = rankRatio * 0.4 + scoreDrop * 0.6;
-                    const cardHeight = Math.round(416 - drop * 88);
+                  {rankedWeekly.map((person) => {
+                    const cardHeight = computeCardHeightForRank(person.rank);
                     const isYou =
                       Boolean(currentUsername) && person.leetcode_username === currentUsername;
                     const rankClass =

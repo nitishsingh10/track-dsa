@@ -4,6 +4,7 @@ import test from "node:test";
 // Import pure TypeScript modules compiled/executed via Node strip-types or direct helper
 import {
   computeAllTimeScore,
+  computeCardHeightForRank,
   dateKeyIST,
   getWeekBoundsIST,
   pointsForDifficulty,
@@ -221,4 +222,38 @@ test("Unlimited same-day edits on Dec 20 keep today locked and make last value (
     changeLog.map((c) => [c.previous, c.next]),
     [[null, 10], [10, 15], [15, 8], [8, 20]],
   );
+});
+
+test("Scenario A: Everyone tied at rank 1 receives identical card heights", () => {
+  const heights = [1, 1, 1, 1].map((rank) => computeCardHeightForRank(rank));
+  assert.deepEqual(heights, [416, 416, 416, 416]);
+});
+
+test("Scenario B: Two tied at rank 1 share tallest height; ranks 3 and 4 step down", () => {
+  const [hA, hB, hC, hD] = [1, 1, 3, 4].map((rank) => computeCardHeightForRank(rank));
+  assert.equal(hA, hB);
+  assert.ok(hB > hC);
+  assert.ok(hC > hD);
+  assert.deepEqual([hA, hB, hC, hD], [416, 416, 364, 338]);
+});
+
+test("Scenario C: Two tied at rank 2 share identical height between rank 1 and rank 4", () => {
+  const [hA, hB, hC, hD] = [1, 2, 2, 4].map((rank) => computeCardHeightForRank(rank));
+  assert.ok(hA > hB);
+  assert.equal(hB, hC);
+  assert.ok(hC > hD);
+  assert.deepEqual([hA, hB, hC, hD], [416, 390, 390, 338]);
+});
+
+test("Scenario D: No ties (ranks 1, 2, 3, 4) produce a progressive staircase", () => {
+  const heights = [1, 2, 3, 4].map((rank) => computeCardHeightForRank(rank));
+  assert.deepEqual(heights, [416, 390, 364, 338]);
+  for (let i = 1; i < heights.length; i += 1) {
+    assert.ok(heights[i - 1] > heights[i]);
+  }
+});
+
+test("Card height clamps cleanly at minimum floor for very low ranks", () => {
+  assert.equal(computeCardHeightForRank(20), 316);
+  assert.equal(computeCardHeightForRank(1), computeCardHeightForRank(0));
 });
