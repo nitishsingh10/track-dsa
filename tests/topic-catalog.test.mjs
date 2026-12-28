@@ -241,40 +241,40 @@ test("Topic card stats deduplicates repeated problem_key records", () => {
   assert.equal(stats.isCompleted, false);
 });
 
-test("All 5 Topics filters round-trip cleanly through URL query parameters and ignore invalid values", () => {
-  const params = writeTopicFiltersToParams(new URLSearchParams("view=topics"), {
-    semester: 3,
-    sort: "latest",
-    platform: "LeetCode",
-    difficulty: "Medium",
-    search: "Trees",
-  });
+test("ONLY Semester, Sort Order, and Search persist in URL; Platform and Difficulty are stripped and reset to All", () => {
+  const params = writeTopicFiltersToParams(
+    new URLSearchParams("view=topics&platform=leetcode&difficulty=hard"),
+    {
+      semester: 3,
+      sort: "latest",
+      search: "Trees",
+    },
+  );
   assert.equal(params.get("view"), "topics");
   assert.equal(params.get("semester"), "3");
   assert.equal(params.get("sort"), "latest");
-  assert.equal(params.get("platform"), "leetcode");
-  assert.equal(params.get("difficulty"), "medium");
   assert.equal(params.get("search"), "Trees");
+  // Platform and Difficulty MUST NOT be written to URL params
+  assert.equal(params.has("platform"), false);
+  assert.equal(params.has("difficulty"), false);
 
-  const parsed = parseTopicFiltersFromParams(params);
+  const parsed = parseTopicFiltersFromParams(
+    new URLSearchParams("semester=3&sort=latest&platform=leetcode&difficulty=medium&search=Trees"),
+  );
   assert.equal(parsed.hasAnyParam, true);
   assert.deepEqual(parsed.filters, {
     semester: 3,
     sort: "latest",
-    platform: "LeetCode",
-    difficulty: "Medium",
     search: "Trees",
   });
 
   // Invalid values gracefully fall back to defaults
   const invalid = parseTopicFiltersFromParams(
-    new URLSearchParams("semester=99&sort=random&platform=hackerrank&difficulty=insane"),
+    new URLSearchParams("semester=99&sort=random"),
   );
   assert.deepEqual(invalid.filters, {
     semester: "All",
     sort: "oldest",
-    platform: "All",
-    difficulty: "All",
     search: "",
   });
 
@@ -282,14 +282,12 @@ test("All 5 Topics filters round-trip cleanly through URL query parameters and i
   const emptySearch = writeTopicFiltersToParams(new URLSearchParams("search=old"), {
     semester: "All",
     sort: "oldest",
-    platform: "All",
-    difficulty: "All",
     search: "   ",
   });
   assert.equal(emptySearch.has("search"), false);
 });
 
-test("localStorage parser restores valid state and rejects corrupted JSON safely", () => {
+test("localStorage parser restores Semester, Sort Order, Search and ignores legacy platform/difficulty", () => {
   const raw = JSON.stringify({
     semester: 2,
     sort: "latest",
@@ -300,8 +298,6 @@ test("localStorage parser restores valid state and rejects corrupted JSON safely
   assert.deepEqual(parseTopicFiltersFromStorage(raw), {
     semester: 2,
     sort: "latest",
-    platform: "GeeksforGeeks",
-    difficulty: "Hard",
     search: "Graphs",
   });
   assert.equal(parseTopicFiltersFromStorage("{not-json"), null);
