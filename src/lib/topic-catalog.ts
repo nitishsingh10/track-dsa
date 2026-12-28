@@ -16,8 +16,132 @@ export type TopicCatalogEntry = {
 };
 
 export const DEFAULT_SEMESTER_FILTER: SemesterFilter = "All";
-export const DEFAULT_TOPIC_SORT: TopicSortOrder = "latest";
+export const DEFAULT_TOPIC_SORT: TopicSortOrder = "oldest";
 export const SEMESTER_BOUNDARY_TOPIC = "Stacks";
+export const TOPICS_FILTER_STORAGE_KEY = "track-dsa:topics-filters";
+
+export type TopicPlatformFilter = "All" | "LeetCode" | "GeeksforGeeks";
+export type TopicDifficultyFilter = "All" | "Easy" | "Medium" | "Hard";
+
+export type TopicFilterState = {
+  semester: SemesterFilter;
+  sort: TopicSortOrder;
+  platform: TopicPlatformFilter;
+  difficulty: TopicDifficultyFilter;
+  search: string;
+};
+
+export const DEFAULT_TOPIC_FILTERS: TopicFilterState = {
+  semester: DEFAULT_SEMESTER_FILTER,
+  sort: DEFAULT_TOPIC_SORT,
+  platform: "All",
+  difficulty: "All",
+  search: "",
+};
+
+function parseSemesterParam(raw: string | null | undefined): SemesterFilter | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "all") return "All";
+  if (v === "2" || v === "sem2" || v === "semester 2") return 2;
+  if (v === "3" || v === "sem3" || v === "semester 3") return 3;
+  return null;
+}
+
+function parseSortParam(raw: string | null | undefined): TopicSortOrder | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "oldest") return "oldest";
+  if (v === "latest") return "latest";
+  return null;
+}
+
+function parsePlatformParam(raw: string | null | undefined): TopicPlatformFilter | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "all") return "All";
+  if (v === "leetcode") return "LeetCode";
+  if (v === "geeksforgeeks" || v === "gfg") return "GeeksforGeeks";
+  return null;
+}
+
+function parseDifficultyParam(raw: string | null | undefined): TopicDifficultyFilter | null {
+  if (!raw) return null;
+  const v = raw.trim().toLowerCase();
+  if (v === "all") return "All";
+  if (v === "easy") return "Easy";
+  if (v === "medium") return "Medium";
+  if (v === "hard") return "Hard";
+  return null;
+}
+
+/**
+ * Parses and validates all 5 Topics page selections from URL query parameters.
+ * Invalid values are ignored and fall back gracefully to defaults.
+ */
+export function parseTopicFiltersFromParams(params: URLSearchParams): {
+  filters: TopicFilterState;
+  hasAnyParam: boolean;
+} {
+  const hasAnyParam =
+    params.has("semester") ||
+    params.has("sort") ||
+    params.has("platform") ||
+    params.has("difficulty") ||
+    params.has("search");
+
+  return {
+    hasAnyParam,
+    filters: {
+      semester: parseSemesterParam(params.get("semester")) ?? DEFAULT_TOPIC_FILTERS.semester,
+      sort: parseSortParam(params.get("sort")) ?? DEFAULT_TOPIC_FILTERS.sort,
+      platform: parsePlatformParam(params.get("platform")) ?? DEFAULT_TOPIC_FILTERS.platform,
+      difficulty: parseDifficultyParam(params.get("difficulty")) ?? DEFAULT_TOPIC_FILTERS.difficulty,
+      search: params.get("search") ?? "",
+    },
+  };
+}
+
+/**
+ * Parses persisted Topics page selections from localStorage JSON safely.
+ */
+export function parseTopicFiltersFromStorage(raw: string | null): TopicFilterState | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      semester: parseSemesterParam(String(parsed.semester ?? "")) ?? DEFAULT_TOPIC_FILTERS.semester,
+      sort: parseSortParam(String(parsed.sort ?? "")) ?? DEFAULT_TOPIC_FILTERS.sort,
+      platform: parsePlatformParam(String(parsed.platform ?? "")) ?? DEFAULT_TOPIC_FILTERS.platform,
+      difficulty: parseDifficultyParam(String(parsed.difficulty ?? "")) ?? DEFAULT_TOPIC_FILTERS.difficulty,
+      search: typeof parsed.search === "string" ? parsed.search : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Writes all 5 Topics filter selections into URLSearchParams in a stable, readable format:
+ * `?semester=3&sort=latest&platform=leetcode&difficulty=medium&search=trees`
+ */
+export function writeTopicFiltersToParams(
+  baseParams: URLSearchParams,
+  filters: TopicFilterState,
+): URLSearchParams {
+  const params = new URLSearchParams(baseParams);
+  params.set("semester", filters.semester === "All" ? "all" : String(filters.semester));
+  params.set("sort", filters.sort);
+  params.set("platform", filters.platform === "All" ? "all" : filters.platform.toLowerCase());
+  params.set("difficulty", filters.difficulty === "All" ? "all" : filters.difficulty.toLowerCase());
+  if (filters.search.trim()) {
+    params.set("search", filters.search);
+  } else {
+    params.delete("search");
+  }
+  return params;
+}
 
 /**
  * Authoritative teaching sequence derived from the user's Google Drive folders:
