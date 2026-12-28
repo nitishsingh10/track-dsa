@@ -75,46 +75,54 @@ function parseDifficultyParam(raw: string | null | undefined): TopicDifficultyFi
   return null;
 }
 
+export type PersistedTopicFilterState = {
+  semester: SemesterFilter;
+  sort: TopicSortOrder;
+  search: string;
+};
+
+export const DEFAULT_PERSISTED_TOPIC_FILTERS: PersistedTopicFilterState = {
+  semester: DEFAULT_SEMESTER_FILTER,
+  sort: DEFAULT_TOPIC_SORT,
+  search: "",
+};
+
 /**
- * Parses and validates all 5 Topics page selections from URL query parameters.
- * Invalid values are ignored and fall back gracefully to defaults.
+ * Parses and validates ONLY the persisted Topics page selections (Semester, Sort Order, Search)
+ * from URL query parameters.
+ * Platform and Difficulty are intentionally NOT persisted across refreshes (always default to "All").
  */
 export function parseTopicFiltersFromParams(params: URLSearchParams): {
-  filters: TopicFilterState;
+  filters: PersistedTopicFilterState;
   hasAnyParam: boolean;
 } {
   const hasAnyParam =
     params.has("semester") ||
     params.has("sort") ||
-    params.has("platform") ||
-    params.has("difficulty") ||
     params.has("search");
 
   return {
     hasAnyParam,
     filters: {
-      semester: parseSemesterParam(params.get("semester")) ?? DEFAULT_TOPIC_FILTERS.semester,
-      sort: parseSortParam(params.get("sort")) ?? DEFAULT_TOPIC_FILTERS.sort,
-      platform: parsePlatformParam(params.get("platform")) ?? DEFAULT_TOPIC_FILTERS.platform,
-      difficulty: parseDifficultyParam(params.get("difficulty")) ?? DEFAULT_TOPIC_FILTERS.difficulty,
+      semester: parseSemesterParam(params.get("semester")) ?? DEFAULT_PERSISTED_TOPIC_FILTERS.semester,
+      sort: parseSortParam(params.get("sort")) ?? DEFAULT_PERSISTED_TOPIC_FILTERS.sort,
       search: params.get("search") ?? "",
     },
   };
 }
 
 /**
- * Parses persisted Topics page selections from localStorage JSON safely.
+ * Parses persisted Topics selections (Semester, Sort Order, Search) from localStorage JSON safely.
+ * Intentionally ignores any legacy `platform` or `difficulty` keys so they always reset to "All".
  */
-export function parseTopicFiltersFromStorage(raw: string | null): TopicFilterState | null {
+export function parseTopicFiltersFromStorage(raw: string | null): PersistedTopicFilterState | null {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (!parsed || typeof parsed !== "object") return null;
     return {
-      semester: parseSemesterParam(String(parsed.semester ?? "")) ?? DEFAULT_TOPIC_FILTERS.semester,
-      sort: parseSortParam(String(parsed.sort ?? "")) ?? DEFAULT_TOPIC_FILTERS.sort,
-      platform: parsePlatformParam(String(parsed.platform ?? "")) ?? DEFAULT_TOPIC_FILTERS.platform,
-      difficulty: parseDifficultyParam(String(parsed.difficulty ?? "")) ?? DEFAULT_TOPIC_FILTERS.difficulty,
+      semester: parseSemesterParam(String(parsed.semester ?? "")) ?? DEFAULT_PERSISTED_TOPIC_FILTERS.semester,
+      sort: parseSortParam(String(parsed.sort ?? "")) ?? DEFAULT_PERSISTED_TOPIC_FILTERS.sort,
       search: typeof parsed.search === "string" ? parsed.search : "",
     };
   } catch {
@@ -123,18 +131,18 @@ export function parseTopicFiltersFromStorage(raw: string | null): TopicFilterSta
 }
 
 /**
- * Writes all 5 Topics filter selections into URLSearchParams in a stable, readable format:
- * `?semester=3&sort=latest&platform=leetcode&difficulty=medium&search=trees`
+ * Writes ONLY Semester, Sort Order, and Search into URLSearchParams.
+ * Explicitly deletes `platform` and `difficulty` so they cannot reappear after a full refresh.
  */
 export function writeTopicFiltersToParams(
   baseParams: URLSearchParams,
-  filters: TopicFilterState,
+  filters: PersistedTopicFilterState,
 ): URLSearchParams {
   const params = new URLSearchParams(baseParams);
   params.set("semester", filters.semester === "All" ? "all" : String(filters.semester));
   params.set("sort", filters.sort);
-  params.set("platform", filters.platform === "All" ? "all" : filters.platform.toLowerCase());
-  params.set("difficulty", filters.difficulty === "All" ? "all" : filters.difficulty.toLowerCase());
+  params.delete("platform");
+  params.delete("difficulty");
   if (filters.search.trim()) {
     params.set("search", filters.search);
   } else {

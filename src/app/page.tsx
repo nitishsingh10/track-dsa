@@ -24,6 +24,7 @@ import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import TiltedCard from "@/components/react-bits/TiltedCard";
 import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
+import MonthlySolvingGarden from "@/components/ui/MonthlySolvingGarden";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeWeeklyScore } from "@/lib/scoring";
@@ -391,7 +392,8 @@ export default function Home() {
       const initialView: View = urlView && validViews.has(urlView) ? urlView : "overview";
       if (initialView !== "overview") setView(initialView);
 
-      // Restore all 5 Topics filter selections from URL params first, falling back to localStorage
+      // Restore ONLY Semester, Sort Order, and Search from URL params first, falling back to localStorage.
+      // Platform and Difficulty intentionally reset to "All" on full browser refresh.
       const { filters: urlFilters, hasAnyParam } = parseTopicFiltersFromParams(params);
       const restored = hasAnyParam
         ? urlFilters
@@ -399,8 +401,6 @@ export default function Home() {
       if (restored) {
         setSelectedSemester(restored.semester);
         setTopicSortOrder(restored.sort);
-        setTopicPlatformFilter(restored.platform);
-        setTopicDifficultyFilter(restored.difficulty);
         setTopicSearch(restored.search);
       }
       const topicParam = params.get("topic");
@@ -423,21 +423,20 @@ export default function Home() {
     });
   }, [refreshDashboard, notify]);
 
-  // Persist all 5 Topics selections to localStorage and keep URL query params in sync (replaceState)
+  // Persist ONLY Semester, Sort Order, and Search to localStorage and URL query params (replaceState).
+  // Platform and Difficulty remain in-memory React state only (preserved on in-app nav, reset on refresh).
   useEffect(() => {
     if (!topicsFiltersHydratedRef.current || typeof window === "undefined") return;
-    const currentFilters = {
+    const persistedFilters = {
       semester: selectedSemester,
       sort: topicSortOrder,
-      platform: topicPlatformFilter,
-      difficulty: topicDifficultyFilter,
       search: topicSearch,
     };
     try {
-      localStorage.setItem(TOPICS_FILTER_STORAGE_KEY, JSON.stringify(currentFilters));
+      localStorage.setItem(TOPICS_FILTER_STORAGE_KEY, JSON.stringify(persistedFilters));
     } catch { /* ignore storage quota errors */ }
     if (view !== "topics") return;
-    const nextParams = writeTopicFiltersToParams(new URLSearchParams(window.location.search), currentFilters);
+    const nextParams = writeTopicFiltersToParams(new URLSearchParams(window.location.search), persistedFilters);
     nextParams.set("view", "topics");
     if (selectedTopic) nextParams.set("topic", selectedTopic);
     else nextParams.delete("topic");
@@ -446,7 +445,7 @@ export default function Home() {
     if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
       window.history.replaceState(window.history.state, "", nextUrl);
     }
-  }, [view, selectedTopic, selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch]);
+  }, [view, selectedTopic, selectedSemester, topicSortOrder, topicSearch]);
 
   // Wire Cmd+K / Ctrl+K shortcut to focus quick search
   useEffect(() => {
@@ -673,8 +672,6 @@ export default function Home() {
         const params = writeTopicFiltersToParams(new URLSearchParams(window.location.search), {
           semester: selectedSemester,
           sort: topicSortOrder,
-          platform: topicPlatformFilter,
-          difficulty: topicDifficultyFilter,
           search: topicSearch,
         });
         params.set("view", "topics");
@@ -689,7 +686,7 @@ export default function Home() {
         window.scrollTo({ top: 0, behavior: "auto" });
       }
     },
-    [selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch],
+    [selectedSemester, topicSortOrder, topicSearch],
   );
 
   const backToTopicsList = useCallback(() => {
@@ -699,8 +696,6 @@ export default function Home() {
       const params = writeTopicFiltersToParams(new URLSearchParams(window.location.search), {
         semester: selectedSemester,
         sort: topicSortOrder,
-        platform: topicPlatformFilter,
-        difficulty: topicDifficultyFilter,
         search: topicSearch,
       });
       params.set("view", "topics");
@@ -713,7 +708,7 @@ export default function Home() {
         window.scrollTo({ top: restoreY, behavior: "auto" });
       });
     }
-  }, [selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch]);
+  }, [selectedSemester, topicSortOrder, topicSearch]);
 
   const navigateTo = useCallback(
     (id: View, options?: { skipHistory?: boolean }) => {
@@ -901,8 +896,6 @@ export default function Home() {
         if (hasAnyParam) {
           setSelectedSemester(urlFilters.semester);
           setTopicSortOrder(urlFilters.sort);
-          setTopicPlatformFilter(urlFilters.platform);
-          setTopicDifficultyFilter(urlFilters.difficulty);
           setTopicSearch(urlFilters.search);
         }
         setView("topics");
@@ -1265,51 +1258,6 @@ export default function Home() {
                         <span>{`${leaderboard.length} active members`}</span>
                       </div>
                     </div>
-
-                    {/* Quick Action Dock */}
-                    <div className="hero-floating-dock">
-                      <div className="dock-field">
-                        <label htmlFor="dock-platform">Platform</label>
-                        <select
-                          id="dock-platform"
-                          value={platformFilter}
-                          onChange={(e) => setPlatformFilter(e.target.value)}
-                        >
-                          <option>All platforms</option>
-                          <option>LeetCode</option>
-                          <option>GeeksforGeeks</option>
-                        </select>
-                      </div>
-                      <span className="dock-divider" />
-                      <div className="dock-field">
-                        <label htmlFor="dock-status">Status</label>
-                        <select
-                          id="dock-status"
-                          value={questionFilter}
-                          onChange={(e) => setQuestionFilter(e.target.value)}
-                        >
-                          <option>All</option>
-                          <option>To do</option>
-                          <option>Solved</option>
-                        </select>
-                      </div>
-                      <span className="dock-divider" />
-                      <div className="dock-field">
-                        <label htmlFor="dock-search">Quick find</label>
-                        <input
-                          id="dock-search"
-                          placeholder="Arrays, DP, Two Sum..."
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                        />
-                      </div>
-                      <div className="dock-actions">
-                        <button type="button" className="button button-secondary" onClick={() => navigateTo("questions")}>
-                          <span>Explore</span>
-                          <ArrowRight size={14} />
-                        </button>
-                      </div>
-                    </div>
                   </div>
 
                   {/* Right Stacked Bento Column */}
@@ -1330,14 +1278,6 @@ export default function Home() {
                             <small>done</small>
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="bento-play-btn"
-                          aria-label="Start practicing questions"
-                          onClick={() => navigateTo("questions")}
-                        >
-                          <Play size={14} fill="currentColor" />
-                        </button>
                       </div>
                     </div>
 
@@ -1351,6 +1291,7 @@ export default function Home() {
                       <p>
                         Good to see you, {firstName}. Consistent daily sessions keep you climbing the weekly rankings one pattern at a time.
                       </p>
+                      <MonthlySolvingGarden questions={questions} currentUserId={session?.id ?? null} />
                       <div className="bento-obsidian-foot">
                         <span>{solved.length} solved total</span>
                         <button type="button" className="link-button" style={{ color: "var(--obsidian-link)" }} onClick={() => navigateTo("topics")}>
@@ -1437,149 +1378,6 @@ export default function Home() {
                     </button>
                   </div>
                 </SpotlightCard>
-              </div>
-
-              <div className="dashboard-grid main-grid">
-                <section className="panel activity-panel">
-                  <div className="panel-header">
-                    <div>
-                      <h3>Your solving activity</h3>
-                      <p>Keep showing up. It’s working.</p>
-                    </div>
-                    <button type="button" className="select-button" onClick={() => notify("Showing activity from the last 20 weeks")}>
-                      Last 20 weeks <ChevronDown size={13} />
-                    </button>
-                  </div>
-                  <ActivityGrid activity={activity} variant="theme" />
-                </section>
-
-                <section className="panel difficulty-panel">
-                  <div className="panel-header">
-                    <div>
-                      <h3>Solved by difficulty</h3>
-                      <p>A balanced practice mix</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label="Difficulty chart information"
-                      onClick={() => notify("Difficulty is based on questions in your tracker.")}
-                    >
-                      ?
-                    </button>
-                  </div>
-                  <DifficultyPie questions={questions} />
-                  <div className="chart-caption">
-                    <span className="caption-dot" />
-                    Based on your tracked questions
-                  </div>
-                </section>
-              </div>
-
-              <div className="dashboard-grid secondary-grid">
-                <section className="panel recent-panel">
-                  <div className="panel-header">
-                    <div>
-                      <h3>Recently solved</h3>
-                      <p>Your latest wins, all in one place.</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="link-button"
-                      onClick={() => { navigateTo("questions"); setQuestionFilter("Solved"); }}
-                    >
-                      View all <ArrowRight size={13} />
-                    </button>
-                  </div>
-                  <div className="recent-list">
-                    {recent.length ? (
-                      recent.map((q) => (
-                        <div className="recent-row" key={q.problem_key}>
-                          <span className={`recent-check ${q.difficulty.toLowerCase()}`}>
-                            <Check size={14} />
-                          </span>
-                          <div className="recent-question">
-                            <strong>{q.title}</strong>
-                            <span>{q.topic} <i /> {q.platform}</span>
-                          </div>
-                          <DifficultyBadge difficulty={q.difficulty} />
-                          <time>{formatShortDate(q.solved_at)}</time>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="empty-state">Solve a tracked question on LeetCode or GeeksforGeeks, then sync your profile to see it here.</div>
-                    )}
-                  </div>
-                </section>
-
-                <section className="panel platform-panel">
-                  <div className="panel-header">
-                    <div>
-                      <h3>Your platforms</h3>
-                      <p>Profiles connected to your tracker</p>
-                    </div>
-                    <button type="button" className="icon-button" onClick={() => setModal("profile")} aria-label="Edit linked platforms">
-                      <Settings2 size={15} />
-                    </button>
-                  </div>
-                  <div className="connected-list">
-                    <div className="connected-row">
-                      <span className="platform-logo lc-logo">L</span>
-                      <div className="connected-copy">
-                        <strong>LeetCode</strong>
-                        <small>{profile.leetcode_username ? `@${profile.leetcode_username}` : "Add your username"}</small>
-                      </div>
-                      {profile.leetcode_username ? (
-                        <button type="button" className="sync-mini" onClick={() => syncProfile("LeetCode")} disabled={syncing}>
-                          Sync <ArrowUpRight size={12} />
-                        </button>
-                      ) : (
-                        <button type="button" className="connect-button" onClick={() => setModal("profile")}>Connect</button>
-                      )}
-                    </div>
-                    <div className="connected-row">
-                      <span className="platform-logo gfg-logo">G</span>
-                      <div className="connected-copy">
-                        <strong>GeeksforGeeks</strong>
-                        <small>{profile.gfg_username ? `@${profile.gfg_username}` : "Add your username"}</small>
-                      </div>
-                      {profile.gfg_username ? (
-                        <button type="button" className="sync-mini" onClick={() => syncProfile("GeeksforGeeks")} disabled={syncing}>
-                          Sync <ArrowUpRight size={12} />
-                        </button>
-                      ) : (
-                        <button type="button" className="connect-button" onClick={() => setModal("profile")}>Connect</button>
-                      )}
-                    </div>
-                    <div className="connected-row">
-                      <span className="platform-logo gh-logo"><Github size={15} /></span>
-                      <div className="connected-copy">
-                        <strong>GitHub</strong>
-                        <small>{profile.github_username ? `@${profile.github_username}` : "Add your username"}</small>
-                      </div>
-                      {profile.github_username ? (
-                        <button type="button" className="sync-mini" onClick={() => navigateToProfileSection("github")}>
-                          History <ArrowUpRight size={12} />
-                        </button>
-                      ) : (
-                        <button type="button" className="connect-button" onClick={() => setModal("profile")}>Connect</button>
-                      )}
-                    </div>
-                  </div>
-                  <button type="button" className="platform-add" onClick={() => setModal("profile")}>
-                    <Plus size={14} /> Manage profiles
-                  </button>
-                </section>
-              </div>
-
-              <div className="dashboard-bottom">
-                <span><ShieldCheck size={14} />Your profile is visible to signed-in members</span>
-                <button
-                  type="button"
-                  onClick={() => notify("We match the public GFG solved-problem list and LeetCode’s latest 20 accepted submissions against questions in your shared sheet.")}
-                >
-                  How does solve syncing work?
-                </button>
               </div>
             </>
           )}

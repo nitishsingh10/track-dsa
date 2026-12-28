@@ -5495,3 +5495,116 @@ h1, h2, h3, p { margin-top: 0; }
   font-weight: 700;
   color: #34d399;
 }
+
+/* =========================================================================
+   Overview — Compact Current-Month Question-Solving Garden
+   ========================================================================= */
+
+.mini-garden {
+  margin: 12px 0 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mini-garden-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 0.72rem;
+}
+
+.mini-garden-head strong {
+  font-weight: 700;
+  color: var(--ink, #f8fafc);
+}
+
+.mini-garden-head span {
+  color: var(--ink-muted, rgba(226, 232, 240, 0.7));
+  font-variant-numeric: tabular-nums;
+}
+
+.mini-garden-weekdays,
+.mini-garden-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.mini-garden-weekdays {
+  margin-bottom: 4px;
+  text-align: center;
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.55));
+}
+
+.mini-garden-cell {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  max-height: 18px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid transparent;
+  box-sizing: border-box;
+}
+
+.mini-garden-cell.is-pad {
+  background: transparent;
+  pointer-events: none;
+}
+
+.mini-garden-cell.is-future {
+  opacity: 0.42;
+}
+
+.mini-garden-cell.level-0 {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.mini-garden-cell.level-1 {
+  background: #0e4429;
+}
+
+.mini-garden-cell.level-2 {
+  background: #006d32;
+}
+
+.mini-garden-cell.level-3 {
+  background: #26a641;
+}
+
+.mini-garden-cell.level-4 {
+  background: #39d353;
+}
+
+.mini-garden-cell.is-today {
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 0 1px rgba(57, 211, 83, 0.55);
+}
+
+.mini-garden-cell:not(.is-pad):focus-visible {
+  outline: 2px solid #39d353;
+  outline-offset: 1px;
+}
+
+.mini-garden-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  margin-top: 7px;
+  font-size: 0.6rem;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.6));
+}
+
+.mini-garden-legend .mini-garden-cell {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  max-height: 9px;
+  border-radius: 2px;
+}
