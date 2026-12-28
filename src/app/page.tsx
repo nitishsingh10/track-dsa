@@ -29,6 +29,7 @@ import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeWeeklyScore } from "@/lib/scoring";
 import {
   computeSemesterProgress,
+  computeTopicCardStats,
   DEFAULT_SEMESTER_FILTER,
   DEFAULT_TOPIC_SORT,
   filterAndSortTopicGroups,
@@ -542,6 +543,13 @@ export default function Home() {
       .sort((a, b) => b.questions.length - a.questions.length || a.topic.localeCompare(b.topic));
   }, []);
   const topicGroups = useMemo(() => buildTopicGroups(questions), [questions, buildTopicGroups]);
+  const fullTopicStatsByName = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof computeTopicCardStats>>();
+    for (const group of topicGroups) {
+      map.set(group.topic, computeTopicCardStats(group.questions));
+    }
+    return map;
+  }, [topicGroups]);
   const semesterProgress = useMemo(
     () => computeSemesterProgress(questions, selectedSemester),
     [questions, selectedSemester],
@@ -1618,58 +1626,70 @@ export default function Home() {
                     <div className="topics-controls topics-dropdown-bar">
                       <label className="topics-select-field">
                         <span>Semester</span>
-                        <select
-                          aria-label="Filter topics by semester"
-                          value={String(selectedSemester)}
-                          onChange={(event) => {
-                            const val = event.target.value;
-                            setSelectedSemester(val === "2" ? 2 : val === "3" ? 3 : "All");
-                            setSelectedTopic(null);
-                          }}
-                        >
-                          <option value="All">All</option>
-                          <option value="2">Semester 2</option>
-                          <option value="3">Semester 3</option>
-                        </select>
+                        <div className="topics-select-wrap">
+                          <select
+                            aria-label="Filter topics by semester"
+                            value={String(selectedSemester)}
+                            onChange={(event) => {
+                              const val = event.target.value;
+                              setSelectedSemester(val === "2" ? 2 : val === "3" ? 3 : "All");
+                              setSelectedTopic(null);
+                            }}
+                          >
+                            <option value="All">All</option>
+                            <option value="2">Semester 2</option>
+                            <option value="3">Semester 3</option>
+                          </select>
+                          <ChevronDown size={14} className="topics-select-chevron" aria-hidden="true" />
+                        </div>
                       </label>
 
                       <label className="topics-select-field">
                         <span>Sort Order</span>
-                        <select
-                          aria-label="Sort topics by teaching order"
-                          value={topicSortOrder}
-                          onChange={(event) => setTopicSortOrder(event.target.value === "oldest" ? "oldest" : "latest")}
-                        >
-                          <option value="latest">Latest</option>
-                          <option value="oldest">Oldest</option>
-                        </select>
+                        <div className="topics-select-wrap">
+                          <select
+                            aria-label="Sort topics by teaching order"
+                            value={topicSortOrder}
+                            onChange={(event) => setTopicSortOrder(event.target.value === "oldest" ? "oldest" : "latest")}
+                          >
+                            <option value="latest">Latest</option>
+                            <option value="oldest">Oldest</option>
+                          </select>
+                          <ChevronDown size={14} className="topics-select-chevron" aria-hidden="true" />
+                        </div>
                       </label>
 
                       <label className="topics-select-field">
                         <span>Platform</span>
-                        <select
-                          aria-label="Filter topics by platform"
-                          value={topicPlatformFilter}
-                          onChange={(event) => setTopicPlatformFilter(event.target.value as "All" | Platform)}
-                        >
-                          <option value="All">All</option>
-                          <option value="LeetCode">LeetCode</option>
-                          <option value="GeeksforGeeks">GeeksforGeeks</option>
-                        </select>
+                        <div className="topics-select-wrap">
+                          <select
+                            aria-label="Filter topics by platform"
+                            value={topicPlatformFilter}
+                            onChange={(event) => setTopicPlatformFilter(event.target.value as "All" | Platform)}
+                          >
+                            <option value="All">All</option>
+                            <option value="LeetCode">LeetCode</option>
+                            <option value="GeeksforGeeks">GeeksforGeeks</option>
+                          </select>
+                          <ChevronDown size={14} className="topics-select-chevron" aria-hidden="true" />
+                        </div>
                       </label>
 
                       <label className="topics-select-field">
                         <span>Difficulty</span>
-                        <select
-                          aria-label="Filter topics by difficulty"
-                          value={topicDifficultyFilter}
-                          onChange={(event) => setTopicDifficultyFilter(event.target.value as "All" | Difficulty)}
-                        >
-                          <option value="All">All</option>
-                          <option value="Easy">Easy</option>
-                          <option value="Medium">Medium</option>
-                          <option value="Hard">Hard</option>
-                        </select>
+                        <div className="topics-select-wrap">
+                          <select
+                            aria-label="Filter topics by difficulty"
+                            value={topicDifficultyFilter}
+                            onChange={(event) => setTopicDifficultyFilter(event.target.value as "All" | Difficulty)}
+                          >
+                            <option value="All">All</option>
+                            <option value="Easy">Easy</option>
+                            <option value="Medium">Medium</option>
+                            <option value="Hard">Hard</option>
+                          </select>
+                          <ChevronDown size={14} className="topics-select-chevron" aria-hidden="true" />
+                        </div>
                       </label>
 
                       <label className="search-box topic-search">
@@ -1687,13 +1707,15 @@ export default function Home() {
                   {visibleTopicGroups.length ? (
                     <div className="topics-grid">
                       {visibleTopicGroups.map((group, index) => {
-                        const ratio = Math.round((group.solved / Math.max(1, group.questions.length)) * 100);
+                        const stats =
+                          fullTopicStatsByName.get(group.topic) ??
+                          computeTopicCardStats(group.questions);
                         return (
                           <TiltedCard
                             key={group.topic}
                             className="topic-tilted-card"
                             containerWidth="100%"
-                            containerHeight={208}
+                            containerHeight={224}
                             imageWidth="100%"
                             imageHeight="100%"
                             radius={20}
@@ -1709,11 +1731,11 @@ export default function Home() {
                             showTooltip={false}
                             intro
                             introDelay={Math.min(index * 0.045, 0.28)}
-                            captionText={`${group.topic}: ${group.solved} of ${group.questions.length} solved`}
+                            captionText={`${group.topic}: ${stats.statusLabel}`}
                             onClick={() => { setSelectedTopic(group.topic); setTopicSearch(""); }}
                           >
                             <SpotlightCard
-                              className="topic-card"
+                              className={`topic-card ${stats.isCompleted ? "is-completed" : ""}`}
                               theme={surfaceTheme}
                               spotlightColor={spotlightTone}
                               intensity={0.22}
@@ -1724,12 +1746,21 @@ export default function Home() {
                               flare={false}
                             >
                               <div className="topic-card-top">
-                                <span className="topic-card-icon"><Layers3 size={17} /></span>
-                                <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
+                                <span className="topic-card-icon">
+                                  {stats.isCompleted ? <CheckCircle2 size={17} /> : <Layers3 size={17} />}
+                                </span>
+                                {stats.isCompleted ? (
+                                  <span className="topic-completed-badge">
+                                    <CheckCircle2 size={11} />
+                                    COMPLETED
+                                  </span>
+                                ) : (
+                                  <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
+                                )}
                               </div>
                               <h3>{group.topic}</h3>
                               <p className="topic-card-count">
-                                {group.questions.length} {group.questions.length === 1 ? "question" : "questions"} in your bank
+                                {stats.total} {stats.total === 1 ? "question" : "questions"} in your bank
                               </p>
                               <div className="topic-difficulty-counts">
                                 <span className="easy-text">{group.easy} easy</span>
@@ -1737,10 +1768,13 @@ export default function Home() {
                                 <span className="hard-text">{group.hard} hard</span>
                               </div>
                               <div className="topic-progress-track">
-                                <span style={{ width: `${ratio}%` }} />
+                                <span style={{ width: `${stats.completionPct}%` }} />
                               </div>
                               <div className="topic-card-footer">
-                                <span><CheckCircle2 size={14} />{group.solved} solved</span>
+                                <span className="topic-status-row">
+                                  <CheckCircle2 size={14} />
+                                  <span>{stats.statusLabel}</span>
+                                </span>
                                 <strong>View questions <ArrowRight size={13} /></strong>
                               </div>
                             </SpotlightCard>
@@ -1786,13 +1820,15 @@ export default function Home() {
                       </div>
                       <div className="topics-grid">
                         {visibleUnassignedGroups.map((group, index) => {
-                          const ratio = Math.round((group.solved / Math.max(1, group.questions.length)) * 100);
+                          const stats =
+                            fullTopicStatsByName.get(group.topic) ??
+                            computeTopicCardStats(group.questions);
                           return (
                             <TiltedCard
                               key={group.topic}
                               className="topic-tilted-card"
                               containerWidth="100%"
-                              containerHeight={208}
+                              containerHeight={224}
                               imageWidth="100%"
                               imageHeight="100%"
                               radius={20}
@@ -1808,11 +1844,11 @@ export default function Home() {
                               showTooltip={false}
                               intro
                               introDelay={Math.min(index * 0.045, 0.28)}
-                              captionText={`${group.topic}: ${group.solved} of ${group.questions.length} solved`}
+                              captionText={`${group.topic}: ${stats.statusLabel}`}
                               onClick={() => { setSelectedTopic(group.topic); setTopicSearch(""); }}
                             >
                               <SpotlightCard
-                                className="topic-card"
+                                className={`topic-card ${stats.isCompleted ? "is-completed" : ""}`}
                                 theme={surfaceTheme}
                                 spotlightColor={spotlightTone}
                                 intensity={0.22}
@@ -1823,12 +1859,21 @@ export default function Home() {
                                 flare={false}
                               >
                                 <div className="topic-card-top">
-                                  <span className="topic-card-icon"><Layers3 size={17} /></span>
-                                  <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
+                                  <span className="topic-card-icon">
+                                    {stats.isCompleted ? <CheckCircle2 size={17} /> : <Layers3 size={17} />}
+                                  </span>
+                                  {stats.isCompleted ? (
+                                    <span className="topic-completed-badge">
+                                      <CheckCircle2 size={11} />
+                                      COMPLETED
+                                    </span>
+                                  ) : (
+                                    <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
+                                  )}
                                 </div>
                                 <h3>{group.topic}</h3>
                                 <p className="topic-card-count">
-                                  {group.questions.length} {group.questions.length === 1 ? "question" : "questions"} in your bank
+                                  {stats.total} {stats.total === 1 ? "question" : "questions"} in your bank
                                 </p>
                                 <div className="topic-difficulty-counts">
                                   <span className="easy-text">{group.easy} easy</span>
@@ -1836,10 +1881,13 @@ export default function Home() {
                                   <span className="hard-text">{group.hard} hard</span>
                                 </div>
                                 <div className="topic-progress-track">
-                                  <span style={{ width: `${ratio}%` }} />
+                                  <span style={{ width: `${stats.completionPct}%` }} />
                                 </div>
                                 <div className="topic-card-footer">
-                                  <span><CheckCircle2 size={14} />{group.solved} solved</span>
+                                  <span className="topic-status-row">
+                                    <CheckCircle2 size={14} />
+                                    <span>{stats.statusLabel}</span>
+                                  </span>
                                   <strong>View questions <ArrowRight size={13} /></strong>
                                 </div>
                               </SpotlightCard>
