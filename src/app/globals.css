@@ -5467,9 +5467,13 @@ h1, h2, h3, p { margin-top: 0; }
   color: #34d399;
 }
 
-.topic-status-solved {
-  font-weight: 700;
-  color: var(--ink, #f8fafc);
+.topic-status-solved,
+.topic-card-footer .topic-status-row strong.topic-status-solved {
+  display: inline;
+  gap: 0;
+  font-size: inherit;
+  font-weight: 800;
+  color: #FFFFFF;
 }
 
 .topic-status-remaining {
