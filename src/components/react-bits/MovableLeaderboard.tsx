@@ -22,6 +22,7 @@ import {
 } from "@/lib/scoring";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import DailyTargetPanel from "@/components/ui/DailyTargetPanel";
+import { LeaderboardSkeleton } from "@/components/ui/SkeletonScreens";
 
 export type LeaderboardMember = {
   id?: string;
@@ -196,25 +197,7 @@ export default function MovableLeaderboard({
     });
   }, [members]);
 
-  // Fallback demo weekly consistency items when signed out
-  const demoWeeklyRankings = useMemo<WeeklyRankingItem[]>(() => {
-    const sample: Omit<WeeklyRankingItem, "rank" | "hasConsequence">[] = [
-      { id: "d1", display_name: "Priya Sharma", leetcode_username: "priyasharma", gfg_username: "", hasPlatformConnected: true, weeklyPoints: 7, completedDays: 7, evaluatedDays: 7, missedDays: 0, missedActualWorkload: 0, missedTargetWorkload: 0, missedCompletionPct: null, syncIncomplete: false, activeTargetToday: 10, pendingTargetTomorrow: null, dailyBreakdown: [] },
-      { id: "d2", display_name: "Alex Morgan", leetcode_username: "alexmorgan", gfg_username: "", hasPlatformConnected: true, weeklyPoints: 7, completedDays: 7, evaluatedDays: 7, missedDays: 0, missedActualWorkload: 0, missedTargetWorkload: 0, missedCompletionPct: null, syncIncomplete: false, activeTargetToday: 10, pendingTargetTomorrow: null, dailyBreakdown: [] },
-      { id: "d3", display_name: "Rahul Verma", leetcode_username: "rahulv", gfg_username: "", hasPlatformConnected: true, weeklyPoints: 5, completedDays: 5, evaluatedDays: 7, missedDays: 2, missedActualWorkload: 15, missedTargetWorkload: 20, missedCompletionPct: 75, syncIncomplete: false, activeTargetToday: 10, pendingTargetTomorrow: null, dailyBreakdown: [] },
-      { id: "d4", display_name: "Maya Patel", leetcode_username: "mayapatel", gfg_username: "", hasPlatformConnected: true, weeklyPoints: 5, completedDays: 5, evaluatedDays: 7, missedDays: 2, missedActualWorkload: 10, missedTargetWorkload: 20, missedCompletionPct: 50, syncIncomplete: false, activeTargetToday: 10, pendingTargetTomorrow: null, dailyBreakdown: [] },
-      { id: "d5", display_name: "Sam Chen", leetcode_username: "samcodes", gfg_username: "", hasPlatformConnected: true, weeklyPoints: 3, completedDays: 3, evaluatedDays: 7, missedDays: 4, missedActualWorkload: 18, missedTargetWorkload: 40, missedCompletionPct: 45, syncIncomplete: false, activeTargetToday: 10, pendingTargetTomorrow: null, dailyBreakdown: [] },
-    ];
-    return [
-      { ...sample[0], rank: 1, hasConsequence: false },
-      { ...sample[1], rank: 1, hasConsequence: false },
-      { ...sample[2], rank: 3, hasConsequence: false },
-      { ...sample[3], rank: 4, hasConsequence: true },
-      { ...sample[4], rank: 5, hasConsequence: true },
-    ];
-  }, []);
-
-  const rankedWeekly = isSignedIn ? (weeklyData ?? []) : demoWeeklyRankings;
+  const rankedWeekly = weeklyData ?? [];
   const currentWeekIdx = availableWeeks.findIndex((w) => w.weekStart === selectedWeekStart);
   const selectedWeekObj = availableWeeks[currentWeekIdx] ?? {
     weekStart: currentBounds.weekStart,
@@ -480,7 +463,7 @@ export default function MovableLeaderboard({
         <>
           <section className="lb-staircase-stage" aria-label="Weekly consistency staircase leaderboard">
             {weeklyLoading && !weeklyData ? (
-              <div className="panel empty-state">Loading weekly consistency rankings…</div>
+              <LeaderboardSkeleton />
             ) : rankedWeekly.length ? (
               <div className="lb-staircase-scroll">
                 <div

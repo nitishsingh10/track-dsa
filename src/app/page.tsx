@@ -2,13 +2,14 @@
 
 import {
   ArrowRight, ArrowUpRight, BookOpen, CalendarDays,
-  Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Code2,
-  Flame, Github, Grid2X2, Layers3, LayoutDashboard, ListFilter, LoaderCircle, LogIn, LogOut, Menu,
+  Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight,
+  Flame, Github, Grid2X2, Layers3, LayoutDashboard, ListFilter, LogOut, Menu,
   MoreHorizontal, Mountain, PieChart, Play, Plus, Search, Settings2, ShieldCheck, Sparkles, Target,
   Trophy, UserRound, Users, X, Zap,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { demoLeaderboard, demoProfile, demoQuestions, todayKey, type Difficulty, type Platform, type Question, type UserProfile } from "@/lib/data";
+import { emptyProfile, todayKey, type Difficulty, type Platform, type Question, type UserProfile } from "@/lib/data";
 import {
   DEFAULT_THEME_ID,
   getThemePreset,
@@ -23,8 +24,9 @@ import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import TiltedCard from "@/components/react-bits/TiltedCard";
 import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
+import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
-import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
+import { computeWeeklyScore } from "@/lib/scoring";
 
 type View = "overview" | "questions" | "topics" | "leaderboard" | "profile";
 type ProfileScrollTarget = "solving-history" | "github";
@@ -49,10 +51,8 @@ type Leader = {
   accent?: string;
 };
 type AppSession = { id: string; email: string; profile_complete: boolean };
-type Modal = "signin" | "profile" | null;
-
-const questionKey = "track-dsa:questions";
-const profileKey = "track-dsa:profile";
+type Modal = "profile" | null;
+type AuthState = "loading" | "authenticated" | "redirecting";
 
 function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "DS";
@@ -87,18 +87,6 @@ function activityStreak(activity: Record<string, number>) {
     key = cursor.toISOString().slice(0, 10);
   }
   return count;
-}
-
-function getDemoActivity() {
-  const map: Record<string, number> = {};
-  const today = new Date(`${todayKey()}T12:00:00Z`);
-  for (let i = 0; i < 140; i += 1) {
-    const day = new Date(today);
-    day.setUTCDate(today.getUTCDate() - i);
-    const seed = (i * 17 + 13) % 19;
-    if (seed > 8 || (i < 14 && seed > 3)) map[day.toISOString().slice(0, 10)] = seed > 15 ? 4 : seed > 12 ? 3 : seed > 9 ? 2 : 1;
-  }
-  return map;
 }
 
 type ActivityGridVariant = "theme" | "github";
@@ -254,10 +242,13 @@ function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
 }
 
 export default function Home() {
+  const router = useRouter();
+  const [authState, setAuthState] = useState<AuthState>("loading");
+  const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<View>("overview");
   const [modal, setModal] = useState<Modal>(null);
-  const [questions, setQuestions] = useState<Question[]>(demoQuestions);
-  const [profile, setProfile] = useState<UserProfile>(demoProfile);
+  const [questions, setQuestions] = useState<Question[]>([]);
+  const [profile, setProfile] = useState<UserProfile>(emptyProfile);
   const [session, setSession] = useState<AppSession | null>(null);
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
@@ -292,30 +283,7 @@ export default function Home() {
     nonce: number;
   } | null>(null);
   const [highlightedSection, setHighlightedSection] = useState<ProfileScrollTarget | null>(null);
-  const [leaderboard, setLeaderboard] = useState<Leader[]>(
-    demoLeaderboard.map((entry) => {
-      const base: Leader = {
-        display_name: entry.name,
-        leetcode_username: entry.handle,
-        solved_count: entry.solved,
-        solved_this_week: entry.weekly,
-        easy_count: entry.easy,
-        medium_count: entry.medium,
-        hard_count: entry.hard,
-        weekly_easy: entry.weeklyEasy,
-        weekly_medium: entry.weeklyMedium,
-        weekly_hard: entry.weeklyHard,
-        streak: entry.streak,
-        initials: entry.initials,
-        accent: entry.accent,
-      };
-      return {
-        ...base,
-        score: computeAllTimeScore(base),
-        weekly_score: computeWeeklyScore(base),
-      };
-    }),
-  );
+  const [leaderboard, setLeaderboard] = useState<Leader[]>([]);
   const [today, setToday] = useState("");
   const [mobileNav, setMobileNav] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState<RefreshStatusSummary | null>(null);
@@ -342,7 +310,12 @@ export default function Home() {
 
   const refreshDashboard = useCallback(async (): Promise<UserProfile | null> => {
     const response = await fetch("/api/dashboard", { cache: "no-store" });
-    if (response.status === 401) { setSession(null); return null; }
+    if (response.status === 401) {
+      setSession(null);
+      setAuthState("redirecting");
+      router.replace("/home");
+      return null;
+    }
     const data = await response.json();
     if (!response.ok) throw new Error(data.error ?? "Could not load your dashboard.");
     const nextProfile = data.profile as UserProfile;
@@ -362,13 +335,15 @@ export default function Home() {
       }
       return next;
     });
-    setProfile({ ...demoProfile, ...nextProfile });
+    setProfile({ ...emptyProfile, ...nextProfile });
     setQuestions((data.questions ?? []).map((item: Question) => ({ ...item, platform: item.platform as Platform, difficulty: item.difficulty as Difficulty })));
     setLeaderboard((data.leaderboard ?? []).map((person: Leader) => ({ ...person, initials: initials(person.display_name), accent: "mint" })));
     if (data.refreshStatus) setRefreshStatus(data.refreshStatus as RefreshStatusSummary);
     setRefreshTick((tick) => tick + 1);
+    setLoadError("");
+    setAuthState("authenticated");
     return nextProfile;
-  }, []);
+  }, [router]);
 
   const sessionId = session?.id ?? null;
 
@@ -403,14 +378,13 @@ export default function Home() {
       window.history.replaceState({ view: initialView, candidate: null } satisfies NavHistoryState, "", window.location.href);
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (isThemeId(savedTheme)) setThemeId(savedTheme);
-      const savedQuestions = localStorage.getItem(questionKey);
-      const savedProfile = localStorage.getItem(profileKey);
-      if (savedQuestions) setQuestions(JSON.parse(savedQuestions) as Question[]);
-      if (savedProfile) setProfile({ ...demoProfile, ...JSON.parse(savedProfile) as UserProfile });
     } catch { /* ignore a stale local cache */ }
     void refreshDashboard().then((activeProfile) => {
       if (activeProfile && !activeProfile.profile_complete) { navigateToRef.current("profile", { skipHistory: true }); setModal("profile"); }
-    }).catch((error: Error) => notify(error.message));
+    }).catch((error: Error) => {
+      setLoadError(error.message);
+      notify(error.message);
+    });
   }, [refreshDashboard, notify]);
 
   // Wire Cmd+K / Ctrl+K shortcut to focus quick search
@@ -424,13 +398,6 @@ export default function Home() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  useEffect(() => {
-    try {
-      if (!session) localStorage.setItem(questionKey, JSON.stringify(questions));
-      if (!session) localStorage.setItem(profileKey, JSON.stringify(profile));
-    } catch { /* local storage may be unavailable */ }
-  }, [questions, profile, session]);
 
   useEffect(() => {
     const target = publicProfile ?? profile;
@@ -490,8 +457,8 @@ export default function Home() {
   );
   const displayedTrackedCount = filteredProfileQuestions.length;
   const displayedSolved =
-    profilePlatformFilter === "All" && publicProfile && !session
-      ? (publicSolvedCount ?? profileSolvedList.length)
+    profilePlatformFilter === "All" && publicProfile && !publicSolvedKeys.length && publicSolvedCount !== null
+      ? publicSolvedCount
       : profileSolvedList.length;
   const displayedActiveDays = useMemo(
     () =>
@@ -506,7 +473,6 @@ export default function Home() {
   const progress = Math.min(100, Math.round((solvedToday / Math.max(1, profile.daily_goal)) * 100));
   const activity = useMemo(() => {
     const map: Record<string, number> = {};
-    if (!session) Object.assign(map, getDemoActivity());
     for (const q of solved) {
       if (q.solved_at) {
         const key = dateKey(q.solved_at);
@@ -514,10 +480,10 @@ export default function Home() {
       }
     }
     return map;
-  }, [solved, session]);
+  }, [solved]);
   const displayedActivity = useMemo(() => {
     if (!publicProfile && profilePlatformFilter === "All") return activity;
-    if (publicProfile && profilePlatformFilter === "All" && !session) return publicActivity;
+    if (publicProfile && profilePlatformFilter === "All" && Object.keys(publicActivity).length) return publicActivity;
     const map: Record<string, number> = {};
     for (const q of profileSolvedList) {
       if (q.solved_at) {
@@ -526,7 +492,7 @@ export default function Home() {
       }
     }
     return map;
-  }, [publicProfile, profilePlatformFilter, session, activity, publicActivity, profileSolvedList]);
+  }, [publicProfile, profilePlatformFilter, activity, publicActivity, profileSolvedList]);
   const streak = activityStreak(activity);
   const displayedStreak = activityStreak(displayedActivity);
   const missingSelectedPlatformConnection =
@@ -686,32 +652,25 @@ export default function Home() {
         } else {
           notify(result.error ?? "Could not load this profile.");
         }
-      } else {
-        setPublicActivity(getDemoActivity());
       }
     },
     [isCandidateSelf, navigateTo, pushNavHistory, session, notify, currentCalendarYear],
   );
 
   const saveProfile = async (next: UserProfile) => {
-    if (session) {
-      const response = await fetch("/api/profile", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(next),
-      });
-      const result = await response.json();
-      if (!response.ok) { notify(result.error ?? "Could not save your profile."); return; }
-      setProfile({ ...demoProfile, ...result.profile });
-      setSession((current) => current ? { ...current, profile_complete: true } : current);
-      setModal(null);
-      notify("Profile updated");
-      void refreshDashboard();
-    } else {
-      setProfile(next);
-      setModal(null);
-      notify("Profile updated on this device");
-    }
+    if (!session) return;
+    const response = await fetch("/api/profile", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(next),
+    });
+    const result = await response.json();
+    if (!response.ok) { notify(result.error ?? "Could not save your profile."); return; }
+    setProfile({ ...emptyProfile, ...result.profile });
+    setSession((current) => current ? { ...current, profile_complete: true } : current);
+    setModal(null);
+    notify("Profile updated");
+    void refreshDashboard();
   };
 
   const syncProfile = useCallback(async (platform: Platform) => {
@@ -797,10 +756,11 @@ export default function Home() {
   const signOut = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     setSession(null);
-    setProfile(demoProfile);
-    setQuestions(demoQuestions);
-    navigateTo("overview");
-    notify("Signed out");
+    setProfile(emptyProfile);
+    setQuestions([]);
+    setLeaderboard([]);
+    setAuthState("redirecting");
+    router.replace("/home");
   };
 
   const navigateToProfileSection = (target: ProfileScrollTarget) => {
@@ -953,6 +913,29 @@ export default function Home() {
       </div>
 
       <main className="spatial-stage">
+        {authState !== "authenticated" ? (
+          loadError ? (
+            <div className="home-frame">
+              <div className="panel admin-panel" style={{ margin: "12vh auto 0", textAlign: "center" }}>
+                <h2>Unable to load workspace</h2>
+                <p style={{ margin: "10px 0 18px", color: "var(--ink-secondary)" }}>{loadError}</p>
+                <button
+                  type="button"
+                  className="button button-primary"
+                  onClick={() => {
+                    setLoadError("");
+                    setAuthState("loading");
+                    void refreshDashboard().catch((err: Error) => setLoadError(err.message));
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            </div>
+          ) : (
+            <WorkspaceSkeleton />
+          )
+        ) : (
         <div className="template-frame">
           {/* Left Navigation Sidebar */}
           <aside className={`left-sidebar ${mobileNav ? "mobile-open" : ""}`} aria-label="Workspace navigation">
@@ -1024,12 +1007,12 @@ export default function Home() {
             <button
               type="button"
               className="sidebar-user-btn"
-              onClick={() => (session ? navigateTo("profile") : setModal("signin"))}
+              onClick={() => navigateTo("profile")}
             >
               <span className="avatar avatar-mint">{initials(profile.display_name)}</span>
               <span className="user-text">
-                <strong>{profile.display_name}</strong>
-                <small>{session ? session.email : "Demo workspace · Sign in"}</small>
+                <strong>{profile.display_name || "Member"}</strong>
+                <small>{session?.email ?? ""}</small>
               </span>
               <MoreHorizontal size={16} style={{ color: "var(--ink-muted)" }} />
             </button>
@@ -1076,22 +1059,15 @@ export default function Home() {
 
                 <ThemeControl themeId={themeId} onThemeChange={handleThemeChange} />
 
-                {session ? (
-                  <button
-                    type="button"
-                    className="profile-pill"
-                    onClick={() => navigateTo("profile")}
-                    aria-label="Open profile"
-                  >
-                    <span className="avatar avatar-mint">{initials(profile.display_name)}</span>
-                    <span>{firstName}</span>
-                  </button>
-                ) : (
-                  <button type="button" className="signin-pill" onClick={() => setModal("signin")}>
-                    <LogIn size={13} />
-                    <span>Sign In</span>
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="profile-pill"
+                  onClick={() => navigateTo("profile")}
+                  aria-label="Open profile"
+                >
+                  <span className="avatar avatar-mint">{initials(profile.display_name)}</span>
+                  <span>{firstName}</span>
+                </button>
               </div>
             </header>
 
@@ -1921,15 +1897,9 @@ export default function Home() {
                       <button type="button" className="button button-secondary" onClick={() => setModal("profile")}>
                         <Settings2 size={15} />Edit profile
                       </button>
-                      {session ? (
-                        <button type="button" className="button button-secondary" onClick={() => void signOut()}>
-                          <LogOut size={15} />Sign out
-                        </button>
-                      ) : (
-                        <button type="button" className="button button-primary" onClick={() => setModal("signin")}>
-                          <LogIn size={15} />Create account
-                        </button>
-                      )}
+                      <button type="button" className="button button-secondary" onClick={() => void signOut()}>
+                        <LogOut size={15} />Sign out
+                      </button>
                     </>
                   )}
                 </div>
@@ -2096,9 +2066,7 @@ export default function Home() {
                         ? `${publicProfile ? "This candidate has" : "You have"} not connected a ${profilePlatformFilter} profile yet.`
                         : profilePlatformFilter === "All"
                           ? "Solved questions from the shared tracker will appear here."
-                          : publicProfile && !session
-                            ? `Sign in to view ${profilePlatformFilter}-specific solved questions for this candidate.`
-                            : `No solved ${profilePlatformFilter} questions recorded yet.`}
+                          : `No solved ${profilePlatformFilter} questions recorded yet.`}
                     </div>
                   )}
                 </div>
@@ -2167,6 +2135,7 @@ export default function Home() {
           </div>
         </div>
       </div>
+        )}
 
       {toast && (
         <div className="toast">
@@ -2176,25 +2145,11 @@ export default function Home() {
         </div>
       )}
 
-      {modal === "signin" && (
-        <SignInModal
-          close={() => setModal(null)}
-          onSignedIn={async () => {
-            setModal(null);
-            const activeProfile = await refreshDashboard();
-            if (activeProfile && !activeProfile.profile_complete) { setView("profile"); setModal("profile"); }
-            notify("You’re signed in");
-          }}
-        />
-      )}
-
       {modal === "profile" && (
         <ProfileModal
           profile={profile}
           close={() => setModal(null)}
           save={saveProfile}
-          signedIn={Boolean(session)}
-          signIn={() => setModal("signin")}
         />
       )}
       </main>
@@ -2202,124 +2157,7 @@ export default function Home() {
   );
 }
 
-function SignInModal({ close, onSignedIn }: { close: () => void; onSignedIn: () => Promise<void> }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [step, setStep] = useState<"email" | "password" | "setup">("email");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const lookup = async () => {
-    setBusy(true); setError("");
-    try {
-      const response = await fetch("/api/auth/lookup", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not find your account.");
-      setStep(result.mode === "setup" ? "setup" : "password");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not check this account.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const submit = async () => {
-    setBusy(true); setError("");
-    try {
-      if (step === "setup" && password !== confirm) throw new Error("The passwords do not match.");
-      const endpoint = step === "setup" ? "/api/auth/first-password" : "/api/auth/login";
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Could not sign in.");
-      await onSignedIn();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not sign in.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
-      <div className="modal-card signin-card">
-        <button type="button" className="modal-close icon-button" onClick={close} aria-label="Close"><X size={16} /></button>
-        <span className="modal-icon"><Code2 size={20} /></span>
-        <div className="modal-kicker">YOUR JOURNEY, SAVED</div>
-        <h2>{step === "setup" ? "Set your password" : step === "password" ? "Welcome back" : "Welcome to trackdsa"}</h2>
-        <p>
-          {step === "email"
-            ? "Enter the email address the admin added for you."
-            : step === "setup"
-              ? "Choose a password for your invited account, then finish setting up your profile."
-              : "Enter your password to continue to your DSA tracker."}
-        </p>
-        <label className="form-label">
-          Email address
-          <input
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            readOnly={step !== "email"}
-          />
-        </label>
-        {step !== "email" && (
-          <label className="form-label">
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={step === "setup" ? "At least 10 characters" : "Your password"}
-              autoComplete={step === "setup" ? "new-password" : "current-password"}
-            />
-          </label>
-        )}
-        {step === "setup" && (
-          <label className="form-label">
-            Confirm password
-            <input
-              type="password"
-              value={confirm}
-              onChange={(event) => setConfirm(event.target.value)}
-              placeholder="Type it again"
-              autoComplete="new-password"
-            />
-          </label>
-        )}
-        {error && <p className="auth-error" role="alert">{error}</p>}
-        <button type="button" className="button button-primary modal-submit" disabled={busy} onClick={() => void (step === "email" ? lookup() : submit())}>
-          {busy ? (
-            <LoaderCircle className="spin" size={16} />
-          ) : (
-            <>
-              {step === "email" ? <ArrowRight size={16} /> : <ShieldCheck size={16} />}
-              {step === "email" ? "Continue with email" : step === "setup" ? "Set password" : "Sign in"}
-            </>
-          )}
-        </button>
-        {step !== "email" && (
-          <button type="button" className="link-button auth-back" onClick={() => { setStep("email"); setPassword(""); setConfirm(""); }}>
-            Use a different email
-          </button>
-        )}
-        <div className="modal-privacy"><ShieldCheck size={13} />Accounts are created by your trackdsa admin.</div>
-      </div>
-    </div>
-  );
-}
-
-function ProfileModal({ profile, close, save, signedIn, signIn }: { profile: UserProfile; close: () => void; save: (profile: UserProfile) => void; signedIn: boolean; signIn: () => void }) {
+function ProfileModal({ profile, close, save }: { profile: UserProfile; close: () => void; save: (profile: UserProfile) => void }) {
   const [draft, setDraft] = useState(profile);
   const update = (key: keyof UserProfile, value: string | number) => setDraft((current) => ({ ...current, [key]: value }));
 
@@ -2366,12 +2204,6 @@ function ProfileModal({ profile, close, save, signedIn, signIn }: { profile: Use
           About you
           <textarea value={draft.bio ?? ""} onChange={(event) => update("bio", event.target.value)} placeholder="A short line about your journey" rows={2} />
         </label>
-        {!signedIn && (
-          <div className="modal-callout">
-            <ShieldCheck size={15} />
-            <span>Demo changes stay on this device. <button type="button" onClick={signIn}>Create an account</button> to save and share your profile.</span>
-          </div>
-        )}
         <div className="modal-actions">
           <button type="button" className="button button-secondary" onClick={close}>Cancel</button>
           <button type="button" className="button button-primary" onClick={() => save({ ...draft, display_name: draft.display_name.trim() || "New member" })}>
