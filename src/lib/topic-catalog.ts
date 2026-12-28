@@ -337,7 +337,7 @@ export function computeSemesterProgress(
   }
 
   const completionPct =
-    totalQuestions > 0 ? Math.round((solvedQuestions / totalQuestions) * 100) : 0;
+    totalQuestions > 0 ? Math.min(100, Math.round((solvedQuestions / totalQuestions) * 100)) : 0;
 
   return {
     semester,
@@ -345,5 +345,53 @@ export function computeSemesterProgress(
     totalQuestions,
     solvedQuestions,
     completionPct,
+  };
+}
+
+export type TopicCardStats = {
+  total: number;
+  solved: number;
+  remaining: number;
+  /** Whole-number percentage (0..100). */
+  completionPct: number;
+  /**
+   * True ONLY when total > 0 and EVERY unique question is solved.
+   * Never true solely because a near-complete fraction rounded to 100%.
+   */
+  isCompleted: boolean;
+  /** Exact required status-row format: `17 solved · 42 remaining · 29% complete` */
+  statusLabel: string;
+};
+
+/**
+ * Computes deduplicated completion stats for a single topic's complete question bank.
+ * Independent of active Platform and Difficulty filters.
+ */
+export function computeTopicCardStats(
+  questions: { problem_key: string; solved: boolean }[],
+): TopicCardStats {
+  const seenKeys = new Set<string>();
+  let total = 0;
+  let solved = 0;
+
+  for (const q of questions) {
+    if (seenKeys.has(q.problem_key)) continue;
+    seenKeys.add(q.problem_key);
+    total += 1;
+    if (q.solved) solved += 1;
+  }
+
+  const remaining = Math.max(0, total - solved);
+  const completionPct = total > 0 ? Math.min(100, Math.round((solved / total) * 100)) : 0;
+  const isCompleted = total > 0 && solved >= total;
+  const statusLabel = `${solved} solved · ${remaining} remaining · ${completionPct}% complete`;
+
+  return {
+    total,
+    solved,
+    remaining,
+    completionPct,
+    isCompleted,
+    statusLabel,
   };
 }

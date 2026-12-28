@@ -4,6 +4,7 @@ import test from "node:test";
 import {
   classifyTopic,
   computeSemesterProgress,
+  computeTopicCardStats,
   DEFAULT_SEMESTER_FILTER,
   DEFAULT_TOPIC_SORT,
   filterAndSortTopicGroups,
@@ -151,4 +152,88 @@ test("Progress counts distinct questions accurately for All, Semester 2, and Sem
     solvedQuestions: 4,
     completionPct: 67,
   });
+});
+
+test("Topic card stats: zero solved, partial (Trees 17/59), fully solved, and zero-question safe", () => {
+  // Zero solved
+  const zeroSolved = computeTopicCardStats([
+    { problem_key: "lc:1", solved: false },
+    { problem_key: "lc:2", solved: false },
+  ]);
+  assert.deepEqual(zeroSolved, {
+    total: 2,
+    solved: 0,
+    remaining: 2,
+    completionPct: 0,
+    isCompleted: false,
+    statusLabel: "0 solved · 2 remaining · 0% complete",
+  });
+
+  // Example from spec: Trees 17 / 59 -> 42 remaining -> 29% complete
+  const trees = Array.from({ length: 59 }, (_, i) => ({
+    problem_key: `lc:tree-${i}`,
+    solved: i < 17,
+  }));
+  const treeStats = computeTopicCardStats(trees);
+  assert.deepEqual(treeStats, {
+    total: 59,
+    solved: 17,
+    remaining: 42,
+    completionPct: 29,
+    isCompleted: false,
+    statusLabel: "17 solved · 42 remaining · 29% complete",
+  });
+  assert.equal(treeStats.solved + treeStats.remaining, treeStats.total);
+
+  // Fully solved -> 100% and isCompleted: true
+  const full = computeTopicCardStats([
+    { problem_key: "lc:a", solved: true },
+    { problem_key: "gfg:b", solved: true },
+  ]);
+  assert.deepEqual(full, {
+    total: 2,
+    solved: 2,
+    remaining: 0,
+    completionPct: 100,
+    isCompleted: true,
+    statusLabel: "2 solved · 0 remaining · 100% complete",
+  });
+
+  // Zero questions -> safe empty state, NEVER 100% or completed
+  const empty = computeTopicCardStats([]);
+  assert.deepEqual(empty, {
+    total: 0,
+    solved: 0,
+    remaining: 0,
+    completionPct: 0,
+    isCompleted: false,
+    statusLabel: "0 solved · 0 remaining · 0% complete",
+  });
+});
+
+test("Topic card stats: near-complete rounding (199/200 -> 100%) is NOT marked completed", () => {
+  const nearlyDone = Array.from({ length: 200 }, (_, i) => ({
+    problem_key: `lc:q-${i}`,
+    solved: i < 199,
+  }));
+  const stats = computeTopicCardStats(nearlyDone);
+  assert.equal(stats.solved, 199);
+  assert.equal(stats.remaining, 1);
+  assert.equal(stats.completionPct, 100);
+  assert.equal(stats.isCompleted, false);
+  assert.equal(stats.statusLabel, "199 solved · 1 remaining · 100% complete");
+});
+
+test("Topic card stats deduplicates repeated problem_key records", () => {
+  const duped = [
+    { problem_key: "lc:same", solved: true },
+    { problem_key: "lc:same", solved: true },
+    { problem_key: "gfg:other", solved: false },
+  ];
+  const stats = computeTopicCardStats(duped);
+  assert.equal(stats.total, 2);
+  assert.equal(stats.solved, 1);
+  assert.equal(stats.remaining, 1);
+  assert.equal(stats.completionPct, 50);
+  assert.equal(stats.isCompleted, false);
 });
