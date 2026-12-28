@@ -33,6 +33,10 @@ import {
   DEFAULT_SEMESTER_FILTER,
   DEFAULT_TOPIC_SORT,
   filterAndSortTopicGroups,
+  parseTopicFiltersFromParams,
+  parseTopicFiltersFromStorage,
+  TOPICS_FILTER_STORAGE_KEY,
+  writeTopicFiltersToParams,
   type SemesterFilter,
   type TopicSortOrder,
 } from "@/lib/topic-catalog";
@@ -286,6 +290,8 @@ export default function Home() {
   const solvingHistoryRef = useRef<HTMLElement>(null);
   const githubActivityRef = useRef<HTMLElement>(null);
   const scrollNonceRef = useRef(0);
+  const topicsScrollRef = useRef(0);
+  const topicsFiltersHydratedRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
   const [pendingScrollTarget, setPendingScrollTarget] = useState<{
     target: ProfileScrollTarget;
@@ -384,10 +390,31 @@ export default function Home() {
       const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
       const initialView: View = urlView && validViews.has(urlView) ? urlView : "overview";
       if (initialView !== "overview") setView(initialView);
+
+      // Restore all 5 Topics filter selections from URL params first, falling back to localStorage
+      const { filters: urlFilters, hasAnyParam } = parseTopicFiltersFromParams(params);
+      const restored = hasAnyParam
+        ? urlFilters
+        : parseTopicFiltersFromStorage(localStorage.getItem(TOPICS_FILTER_STORAGE_KEY));
+      if (restored) {
+        setSelectedSemester(restored.semester);
+        setTopicSortOrder(restored.sort);
+        setTopicPlatformFilter(restored.platform);
+        setTopicDifficultyFilter(restored.difficulty);
+        setTopicSearch(restored.search);
+      }
+      const topicParam = params.get("topic");
+      if (initialView === "topics" && topicParam) {
+        setSelectedTopic(topicParam);
+      }
+      topicsFiltersHydratedRef.current = true;
+
       window.history.replaceState({ view: initialView, candidate: null } satisfies NavHistoryState, "", window.location.href);
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (isThemeId(savedTheme)) setThemeId(savedTheme);
-    } catch { /* ignore a stale local cache */ }
+    } catch {
+      topicsFiltersHydratedRef.current = true;
+    }
     void refreshDashboard().then((activeProfile) => {
       if (activeProfile && !activeProfile.profile_complete) { navigateToRef.current("profile", { skipHistory: true }); setModal("profile"); }
     }).catch((error: Error) => {
@@ -395,6 +422,31 @@ export default function Home() {
       notify(error.message);
     });
   }, [refreshDashboard, notify]);
+
+  // Persist all 5 Topics selections to localStorage and keep URL query params in sync (replaceState)
+  useEffect(() => {
+    if (!topicsFiltersHydratedRef.current || typeof window === "undefined") return;
+    const currentFilters = {
+      semester: selectedSemester,
+      sort: topicSortOrder,
+      platform: topicPlatformFilter,
+      difficulty: topicDifficultyFilter,
+      search: topicSearch,
+    };
+    try {
+      localStorage.setItem(TOPICS_FILTER_STORAGE_KEY, JSON.stringify(currentFilters));
+    } catch { /* ignore storage quota errors */ }
+    if (view !== "topics") return;
+    const nextParams = writeTopicFiltersToParams(new URLSearchParams(window.location.search), currentFilters);
+    nextParams.set("view", "topics");
+    if (selectedTopic) nextParams.set("topic", selectedTopic);
+    else nextParams.delete("topic");
+    const nextQuery = nextParams.toString();
+    const nextUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ""}`;
+    if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+      window.history.replaceState(window.history.state, "", nextUrl);
+    }
+  }, [view, selectedTopic, selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch]);
 
   // Wire Cmd+K / Ctrl+K shortcut to focus quick search
   useEffect(() => {
@@ -614,13 +666,61 @@ export default function Home() {
     setPublicActivity({});
   }, []);
 
+  const openTopicDetail = useCallback(
+    (topicName: string) => {
+      if (typeof window !== "undefined") {
+        topicsScrollRef.current = window.scrollY;
+        const params = writeTopicFiltersToParams(new URLSearchParams(window.location.search), {
+          semester: selectedSemester,
+          sort: topicSortOrder,
+          platform: topicPlatformFilter,
+          difficulty: topicDifficultyFilter,
+          search: topicSearch,
+        });
+        params.set("view", "topics");
+        params.set("topic", topicName);
+        params.delete("candidate");
+        const nextUrl = `${window.location.pathname}?${params.toString()}`;
+        window.history.pushState({ view: "topics", candidate: null } satisfies NavHistoryState, "", nextUrl);
+      }
+      setView("topics");
+      setSelectedTopic(topicName);
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    },
+    [selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch],
+  );
+
+  const backToTopicsList = useCallback(() => {
+    setView("topics");
+    setSelectedTopic(null);
+    if (typeof window !== "undefined") {
+      const params = writeTopicFiltersToParams(new URLSearchParams(window.location.search), {
+        semester: selectedSemester,
+        sort: topicSortOrder,
+        platform: topicPlatformFilter,
+        difficulty: topicDifficultyFilter,
+        search: topicSearch,
+      });
+      params.set("view", "topics");
+      params.delete("topic");
+      params.delete("candidate");
+      const nextUrl = `${window.location.pathname}?${params.toString()}`;
+      window.history.replaceState({ view: "topics", candidate: null } satisfies NavHistoryState, "", nextUrl);
+      const restoreY = topicsScrollRef.current;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: restoreY, behavior: "auto" });
+      });
+    }
+  }, [selectedSemester, topicSortOrder, topicPlatformFilter, topicDifficultyFilter, topicSearch]);
+
   const navigateTo = useCallback(
     (id: View, options?: { skipHistory?: boolean }) => {
       setPendingScrollTarget(null);
       if (id === "profile") clearViewedCandidate();
       if (id === "topics") {
         setSelectedTopic(null);
-        setTopicSearch("");
       }
       setView(id);
       setMobileNav(false);
@@ -789,7 +889,27 @@ export default function Home() {
   useEffect(() => {
     const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
     const onPopState = (event: PopStateEvent) => {
+      const params = new URLSearchParams(window.location.search);
+      const urlView = params.get("view") as View | null;
       const state = event.state as NavHistoryState | null;
+      const resolvedView =
+        (state?.view && validViews.has(state.view) ? state.view : null) ??
+        (urlView && validViews.has(urlView) ? urlView : "overview");
+
+      if (resolvedView === "topics") {
+        const { filters: urlFilters, hasAnyParam } = parseTopicFiltersFromParams(params);
+        if (hasAnyParam) {
+          setSelectedSemester(urlFilters.semester);
+          setTopicSortOrder(urlFilters.sort);
+          setTopicPlatformFilter(urlFilters.platform);
+          setTopicDifficultyFilter(urlFilters.difficulty);
+          setTopicSearch(urlFilters.search);
+        }
+        setView("topics");
+        setSelectedTopic(params.get("topic") || null);
+        return;
+      }
+
       if (state?.view && validViews.has(state.view)) {
         if (state.view === "profile" && state.candidate) {
           void openLeaderboardProfileRef.current(state.candidate, { skipHistory: true });
@@ -798,8 +918,6 @@ export default function Home() {
         }
         return;
       }
-      const params = new URLSearchParams(window.location.search);
-      const urlView = params.get("view") as View | null;
       const candidateParam = params.get("candidate");
       if (urlView === "profile" && candidateParam) {
         const match = leaderboardRef.current.find(
@@ -810,7 +928,7 @@ export default function Home() {
           return;
         }
       }
-      navigateToRef.current(urlView && validViews.has(urlView) ? urlView : "overview", { skipHistory: true });
+      navigateToRef.current(resolvedView, { skipHistory: true });
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -1583,7 +1701,7 @@ export default function Home() {
                   </p>
                 </div>
                 {activeTopic && <div className="heading-actions">
-                    <button type="button" className="button button-secondary" onClick={() => { setSelectedTopic(null); setTopicSearch(""); }}>
+                    <button type="button" className="button button-secondary" onClick={backToTopicsList}>
                       <ChevronLeft size={15} />All topics
                     </button>
                 </div>}
@@ -1732,7 +1850,7 @@ export default function Home() {
                             intro
                             introDelay={Math.min(index * 0.045, 0.28)}
                             captionText={`${group.topic}: ${stats.statusLabel}`}
-                            onClick={() => { setSelectedTopic(group.topic); setTopicSearch(""); }}
+                            onClick={() => openTopicDetail(group.topic)}
                           >
                             <SpotlightCard
                               className={`topic-card ${stats.isCompleted ? "is-completed" : ""}`}
@@ -1772,8 +1890,14 @@ export default function Home() {
                               </div>
                               <div className="topic-card-footer">
                                 <span className="topic-status-row">
-                                  <CheckCircle2 size={14} />
-                                  <span>{stats.statusLabel}</span>
+                                  <CheckCircle2 size={14} className="topic-status-icon" />
+                                  <strong className="topic-status-solved">{stats.solved} solved</strong>
+                                  <span className="topic-status-sep" aria-hidden="true">·</span>
+                                  <span className="topic-status-remaining">{stats.remaining} remaining</span>
+                                  <span className="topic-status-sep" aria-hidden="true">·</span>
+                                  <span className={`topic-status-pct ${stats.isCompleted ? "is-complete" : ""}`}>
+                                    {stats.completionPct}% complete
+                                  </span>
                                 </span>
                                 <strong>View questions <ArrowRight size={13} /></strong>
                               </div>
@@ -1845,7 +1969,7 @@ export default function Home() {
                               intro
                               introDelay={Math.min(index * 0.045, 0.28)}
                               captionText={`${group.topic}: ${stats.statusLabel}`}
-                              onClick={() => { setSelectedTopic(group.topic); setTopicSearch(""); }}
+                              onClick={() => openTopicDetail(group.topic)}
                             >
                               <SpotlightCard
                                 className={`topic-card ${stats.isCompleted ? "is-completed" : ""}`}
@@ -1885,8 +2009,14 @@ export default function Home() {
                                 </div>
                                 <div className="topic-card-footer">
                                   <span className="topic-status-row">
-                                    <CheckCircle2 size={14} />
-                                    <span>{stats.statusLabel}</span>
+                                    <CheckCircle2 size={14} className="topic-status-icon" />
+                                    <strong className="topic-status-solved">{stats.solved} solved</strong>
+                                    <span className="topic-status-sep" aria-hidden="true">·</span>
+                                    <span className="topic-status-remaining">{stats.remaining} remaining</span>
+                                    <span className="topic-status-sep" aria-hidden="true">·</span>
+                                    <span className={`topic-status-pct ${stats.isCompleted ? "is-complete" : ""}`}>
+                                      {stats.completionPct}% complete
+                                    </span>
                                   </span>
                                   <strong>View questions <ArrowRight size={13} /></strong>
                                 </div>
@@ -2010,7 +2140,7 @@ export default function Home() {
                     </div>
                     <div className="table-footer">
                       <span>Showing <strong>{topicQuestionList.length}</strong> of {activeTopicFilteredQuestions.length} matching questions</span>
-                      <button type="button" onClick={() => { setSelectedTopic(null); setTopicSearch(""); }}>
+                      <button type="button" onClick={backToTopicsList}>
                         <ChevronLeft size={14} /> Back to all topics
                       </button>
                     </div>

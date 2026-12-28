@@ -8,13 +8,16 @@ import {
   DEFAULT_SEMESTER_FILTER,
   DEFAULT_TOPIC_SORT,
   filterAndSortTopicGroups,
+  parseTopicFiltersFromParams,
+  parseTopicFiltersFromStorage,
   SEMESTER_BOUNDARY_TOPIC,
   TOPIC_CATALOG,
+  writeTopicFiltersToParams,
 } from "../src/lib/topic-catalog.ts";
 
-test("Defaults match spec: Semester=All, Sort Order=Latest", () => {
+test("Defaults match spec: Semester=All, Sort Order=Oldest", () => {
   assert.equal(DEFAULT_SEMESTER_FILTER, "All");
-  assert.equal(DEFAULT_TOPIC_SORT, "latest");
+  assert.equal(DEFAULT_TOPIC_SORT, "oldest");
   assert.equal(SEMESTER_BOUNDARY_TOPIC, "Stacks");
 });
 
@@ -236,4 +239,71 @@ test("Topic card stats deduplicates repeated problem_key records", () => {
   assert.equal(stats.remaining, 1);
   assert.equal(stats.completionPct, 50);
   assert.equal(stats.isCompleted, false);
+});
+
+test("All 5 Topics filters round-trip cleanly through URL query parameters and ignore invalid values", () => {
+  const params = writeTopicFiltersToParams(new URLSearchParams("view=topics"), {
+    semester: 3,
+    sort: "latest",
+    platform: "LeetCode",
+    difficulty: "Medium",
+    search: "Trees",
+  });
+  assert.equal(params.get("view"), "topics");
+  assert.equal(params.get("semester"), "3");
+  assert.equal(params.get("sort"), "latest");
+  assert.equal(params.get("platform"), "leetcode");
+  assert.equal(params.get("difficulty"), "medium");
+  assert.equal(params.get("search"), "Trees");
+
+  const parsed = parseTopicFiltersFromParams(params);
+  assert.equal(parsed.hasAnyParam, true);
+  assert.deepEqual(parsed.filters, {
+    semester: 3,
+    sort: "latest",
+    platform: "LeetCode",
+    difficulty: "Medium",
+    search: "Trees",
+  });
+
+  // Invalid values gracefully fall back to defaults
+  const invalid = parseTopicFiltersFromParams(
+    new URLSearchParams("semester=99&sort=random&platform=hackerrank&difficulty=insane"),
+  );
+  assert.deepEqual(invalid.filters, {
+    semester: "All",
+    sort: "oldest",
+    platform: "All",
+    difficulty: "All",
+    search: "",
+  });
+
+  // Empty search is omitted from URL
+  const emptySearch = writeTopicFiltersToParams(new URLSearchParams("search=old"), {
+    semester: "All",
+    sort: "oldest",
+    platform: "All",
+    difficulty: "All",
+    search: "   ",
+  });
+  assert.equal(emptySearch.has("search"), false);
+});
+
+test("localStorage parser restores valid state and rejects corrupted JSON safely", () => {
+  const raw = JSON.stringify({
+    semester: 2,
+    sort: "latest",
+    platform: "GeeksforGeeks",
+    difficulty: "Hard",
+    search: "Graphs",
+  });
+  assert.deepEqual(parseTopicFiltersFromStorage(raw), {
+    semester: 2,
+    sort: "latest",
+    platform: "GeeksforGeeks",
+    difficulty: "Hard",
+    search: "Graphs",
+  });
+  assert.equal(parseTopicFiltersFromStorage("{not-json"), null);
+  assert.equal(parseTopicFiltersFromStorage(null), null);
 });
