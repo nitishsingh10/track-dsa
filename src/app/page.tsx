@@ -29,10 +29,10 @@ import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeWeeklyScore } from "@/lib/scoring";
 import {
   computeSemesterProgress,
-  DEFAULT_SEMESTER,
+  DEFAULT_SEMESTER_FILTER,
   DEFAULT_TOPIC_SORT,
   filterAndSortTopicGroups,
-  type SemesterId,
+  type SemesterFilter,
   type TopicSortOrder,
 } from "@/lib/topic-catalog";
 
@@ -262,7 +262,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [topicSearch, setTopicSearch] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
-  const [selectedSemester, setSelectedSemester] = useState<SemesterId>(DEFAULT_SEMESTER);
+  const [selectedSemester, setSelectedSemester] = useState<SemesterFilter>(DEFAULT_SEMESTER_FILTER);
   const [topicSortOrder, setTopicSortOrder] = useState<TopicSortOrder>(DEFAULT_TOPIC_SORT);
   const [topicPlatformFilter, setTopicPlatformFilter] = useState<"All" | Platform>("All");
   const [topicDifficultyFilter, setTopicDifficultyFilter] = useState<"All" | Difficulty>("All");
@@ -546,10 +546,6 @@ export default function Home() {
     () => computeSemesterProgress(questions, selectedSemester),
     [questions, selectedSemester],
   );
-  const allSemesterTopicSplit = useMemo(
-    () => filterAndSortTopicGroups(topicGroups, selectedSemester, topicSortOrder),
-    [topicGroups, selectedSemester, topicSortOrder],
-  );
   const filteredTopicPool = useMemo(() => questions.filter(matchesTopicFilters), [questions, matchesTopicFilters]);
   const filteredTopicGroups = useMemo(
     () => buildTopicGroups(filteredTopicPool),
@@ -559,10 +555,12 @@ export default function Home() {
     () => filterAndSortTopicGroups(filteredTopicGroups, selectedSemester, topicSortOrder),
     [filteredTopicGroups, selectedSemester, topicSortOrder],
   );
-  const semesterTopicGroups = filteredSemesterSplit.groups;
-  const unassignedTopicNames = allSemesterTopicSplit.unassignedTopics;
-  const visibleTopicGroups = semesterTopicGroups.filter((group) =>
-    group.topic.toLowerCase().includes(topicSearch.trim().toLowerCase()),
+  const searchTerm = topicSearch.trim().toLowerCase();
+  const visibleTopicGroups = filteredSemesterSplit.classified.filter((group) =>
+    group.topic.toLowerCase().includes(searchTerm),
+  );
+  const visibleUnassignedGroups = filteredSemesterSplit.unassigned.filter((group) =>
+    group.topic.toLowerCase().includes(searchTerm),
   );
   const activeTopic = selectedTopic ? topicGroups.find((group) => group.topic === selectedTopic) ?? null : null;
   const activeTopicFilteredQuestions = useMemo(
@@ -1585,50 +1583,20 @@ export default function Home() {
 
               {!activeTopic ? (
                 <>
-                  <div className="semester-controls-bar">
-                    <div className="semester-segmented" role="tablist" aria-label="Select academic semester">
-                      {([2, 3] as const).map((sem) => (
-                        <button
-                          key={sem}
-                          type="button"
-                          role="tab"
-                          aria-selected={selectedSemester === sem}
-                          className={`semester-tab ${selectedSemester === sem ? "active" : ""}`}
-                          onClick={() => {
-                            setSelectedSemester(sem);
-                            setSelectedTopic(null);
-                          }}
-                        >
-                          Semester {sem}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="topics-filter-group topic-sort-group" role="group" aria-label="Sort topics by teaching order">
-                      <span className="filter-group-label">Order</span>
-                      {([
-                        { id: "latest", label: "Latest taught" },
-                        { id: "oldest", label: "Oldest taught" },
-                      ] as const).map((option) => (
-                        <button
-                          key={option.id}
-                          type="button"
-                          className={`filter-pill-btn ${topicSortOrder === option.id ? "active" : ""}`}
-                          aria-pressed={topicSortOrder === option.id}
-                          onClick={() => setTopicSortOrder(option.id)}
-                        >
-                          {option.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <section className="topics-overview-banner semester-progress-card" style={{ background: heroGradient }} aria-label={`Semester ${selectedSemester} progress summary`}>
+                  <section
+                    className="topics-overview-banner semester-progress-card"
+                    style={{ background: heroGradient }}
+                    aria-label={
+                      selectedSemester === "All"
+                        ? "All semesters progress summary"
+                        : `Semester ${selectedSemester} progress summary`
+                    }
+                  >
                     <div className="topics-banner-icon"><Layers3 size={22} /></div>
                     <div className="topics-banner-copy">
-                      <span>SEMESTER {selectedSemester} PROGRESS</span>
+                      <span>{selectedSemester === "All" ? "ALL SEMESTERS PROGRESS" : `SEMESTER ${selectedSemester} PROGRESS`}</span>
                       <h2><AnimatedMetric value={semesterProgress.topicCount} /> topics · {semesterProgress.completionPct}% complete</h2>
-                      <div className="semester-progress-track" role="progressbar" aria-valuenow={semesterProgress.completionPct} aria-valuemin={0} aria-valuemax={100} aria-label={`Semester ${selectedSemester} completion`}>
+                      <div className="semester-progress-track" role="progressbar" aria-valuenow={semesterProgress.completionPct} aria-valuemin={0} aria-valuemax={100} aria-label="Completion progress">
                         <span style={{ width: `${semesterProgress.completionPct}%` }} />
                       </div>
                     </div>
@@ -1639,51 +1607,71 @@ export default function Home() {
                     </div>
                   </section>
 
-                  {unassignedTopicNames.length > 0 && (
-                    <div className="unassigned-topics-notice" role="status">
-                      <strong>{unassignedTopicNames.length} {unassignedTopicNames.length === 1 ? "topic is" : "topics are"} unassigned:</strong>{" "}
-                      <span>
-                        Excluded from Semester 2 and Semester 3 until classified in{" "}
-                        <code>src/lib/topic-catalog.ts</code> ({unassignedTopicNames.slice(0, 8).join(", ")}
-                        {unassignedTopicNames.length > 8 ? ` +${unassignedTopicNames.length - 8} more` : ""}).
-                      </span>
-                    </div>
-                  )}
-
                   <div className="topics-toolbar">
                     <div>
-                      <h2>Semester {selectedSemester} topics <span>{visibleTopicGroups.length}</span></h2>
-                      <p>Sorted by teaching order · {topicSortOrder === "latest" ? "Latest taught first" : "Oldest taught first"}</p>
+                      <h2>
+                        {selectedSemester === "All" ? "All topics" : `Semester ${selectedSemester} topics`}{" "}
+                        <span>{visibleTopicGroups.length + visibleUnassignedGroups.length}</span>
+                      </h2>
+                      <p>Sorted by teaching order · {topicSortOrder === "latest" ? "Latest first" : "Oldest first"}</p>
                     </div>
-                    <div className="topics-controls">
-                      <div className="topics-filter-group" role="group" aria-label="Filter topics by platform">
-                        <span className="filter-group-label">Platform</span>
-                        {(["All", "LeetCode", "GeeksforGeeks"] as const).map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            className={`filter-pill-btn ${topicPlatformFilter === option ? "active" : ""}`}
-                            aria-pressed={topicPlatformFilter === option}
-                            onClick={() => setTopicPlatformFilter(option)}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="topics-filter-group" role="group" aria-label="Filter topics by difficulty">
-                        <span className="filter-group-label">Difficulty</span>
-                        {(["All", "Easy", "Medium", "Hard"] as const).map((option) => (
-                          <button
-                            key={option}
-                            type="button"
-                            className={`filter-pill-btn ${topicDifficultyFilter === option ? "active" : ""}`}
-                            aria-pressed={topicDifficultyFilter === option}
-                            onClick={() => setTopicDifficultyFilter(option)}
-                          >
-                            {option}
-                          </button>
-                        ))}
-                      </div>
+                    <div className="topics-controls topics-dropdown-bar">
+                      <label className="topics-select-field">
+                        <span>Semester</span>
+                        <select
+                          aria-label="Filter topics by semester"
+                          value={String(selectedSemester)}
+                          onChange={(event) => {
+                            const val = event.target.value;
+                            setSelectedSemester(val === "2" ? 2 : val === "3" ? 3 : "All");
+                            setSelectedTopic(null);
+                          }}
+                        >
+                          <option value="All">All</option>
+                          <option value="2">Semester 2</option>
+                          <option value="3">Semester 3</option>
+                        </select>
+                      </label>
+
+                      <label className="topics-select-field">
+                        <span>Sort Order</span>
+                        <select
+                          aria-label="Sort topics by teaching order"
+                          value={topicSortOrder}
+                          onChange={(event) => setTopicSortOrder(event.target.value === "oldest" ? "oldest" : "latest")}
+                        >
+                          <option value="latest">Latest</option>
+                          <option value="oldest">Oldest</option>
+                        </select>
+                      </label>
+
+                      <label className="topics-select-field">
+                        <span>Platform</span>
+                        <select
+                          aria-label="Filter topics by platform"
+                          value={topicPlatformFilter}
+                          onChange={(event) => setTopicPlatformFilter(event.target.value as "All" | Platform)}
+                        >
+                          <option value="All">All</option>
+                          <option value="LeetCode">LeetCode</option>
+                          <option value="GeeksforGeeks">GeeksforGeeks</option>
+                        </select>
+                      </label>
+
+                      <label className="topics-select-field">
+                        <span>Difficulty</span>
+                        <select
+                          aria-label="Filter topics by difficulty"
+                          value={topicDifficultyFilter}
+                          onChange={(event) => setTopicDifficultyFilter(event.target.value as "All" | Difficulty)}
+                        >
+                          <option value="All">All</option>
+                          <option value="Easy">Easy</option>
+                          <option value="Medium">Medium</option>
+                          <option value="Hard">Hard</option>
+                        </select>
+                      </label>
+
                       <label className="search-box topic-search">
                         <Search size={14} />
                         <input
@@ -1760,28 +1748,25 @@ export default function Home() {
                         );
                       })}
                     </div>
-                  ) : (
+                  ) : visibleUnassignedGroups.length === 0 ? (
                     <div className="panel empty-state">
                       <strong>
-                        {unassignedTopicNames.length && semesterTopicGroups.length === 0
-                          ? `No Semester ${selectedSemester} topics classified yet`
-                          : topicGroups.length
-                            ? `No Semester ${selectedSemester} topics match the selected filters`
-                            : "Your topic map is ready to fill"}
+                        {topicGroups.length
+                          ? "No topics match the selected filters"
+                          : "Your topic map is ready to fill"}
                       </strong>
                       <p>
-                        {unassignedTopicNames.length && semesterTopicGroups.length === 0
-                          ? "Add the authoritative teaching sequence from the Google Sheet to src/lib/topic-catalog.ts so topics are assigned without guessing."
-                          : topicGroups.length
-                            ? "Try adjusting the platform, difficulty, or topic search filters."
-                            : "Sync the shared question sheet to organize questions by topic."}
+                        {topicGroups.length
+                          ? "Try adjusting the semester, platform, difficulty, or search filters."
+                          : "Sync the shared question sheet to organize questions by topic."}
                       </p>
-                      {(topicPlatformFilter !== "All" || topicDifficultyFilter !== "All" || topicSearch.trim()) && (
+                      {(selectedSemester !== "All" || topicPlatformFilter !== "All" || topicDifficultyFilter !== "All" || topicSearch.trim()) && (
                         <button
                           type="button"
                           className="button button-secondary"
                           style={{ marginTop: 12 }}
                           onClick={() => {
+                            setSelectedSemester("All");
                             setTopicPlatformFilter("All");
                             setTopicDifficultyFilter("All");
                             setTopicSearch("");
@@ -1791,6 +1776,78 @@ export default function Home() {
                         </button>
                       )}
                     </div>
+                  ) : null}
+
+                  {selectedSemester === "All" && visibleUnassignedGroups.length > 0 && (
+                    <section className="unassigned-section" aria-label="Unassigned topics">
+                      <div className="unassigned-section-head">
+                        <h3>Unassigned <span>{visibleUnassignedGroups.length}</span></h3>
+                        <p>Topics not yet mapped in <code>src/lib/topic-catalog.ts</code>. Hidden when Semester 2 or Semester 3 is selected.</p>
+                      </div>
+                      <div className="topics-grid">
+                        {visibleUnassignedGroups.map((group, index) => {
+                          const ratio = Math.round((group.solved / Math.max(1, group.questions.length)) * 100);
+                          return (
+                            <TiltedCard
+                              key={group.topic}
+                              className="topic-tilted-card"
+                              containerWidth="100%"
+                              containerHeight={208}
+                              imageWidth="100%"
+                              imageHeight="100%"
+                              radius={20}
+                              perspective={900}
+                              rotateAmplitude={7}
+                              scaleOnHover={1.025}
+                              smoothness={0.72}
+                              glare={0.35}
+                              glareColor={activeTheme.accentColor}
+                              shadow={0.28}
+                              parallax={0.35}
+                              gyroscope={false}
+                              showTooltip={false}
+                              intro
+                              introDelay={Math.min(index * 0.045, 0.28)}
+                              captionText={`${group.topic}: ${group.solved} of ${group.questions.length} solved`}
+                              onClick={() => { setSelectedTopic(group.topic); setTopicSearch(""); }}
+                            >
+                              <SpotlightCard
+                                className="topic-card"
+                                theme={surfaceTheme}
+                                spotlightColor={spotlightTone}
+                                intensity={0.22}
+                                spotlightSize={215}
+                                softness={0.9}
+                                borderGlow={0.22}
+                                proximity={105}
+                                flare={false}
+                              >
+                                <div className="topic-card-top">
+                                  <span className="topic-card-icon"><Layers3 size={17} /></span>
+                                  <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
+                                </div>
+                                <h3>{group.topic}</h3>
+                                <p className="topic-card-count">
+                                  {group.questions.length} {group.questions.length === 1 ? "question" : "questions"} in your bank
+                                </p>
+                                <div className="topic-difficulty-counts">
+                                  <span className="easy-text">{group.easy} easy</span>
+                                  <span className="medium-text">{group.medium} medium</span>
+                                  <span className="hard-text">{group.hard} hard</span>
+                                </div>
+                                <div className="topic-progress-track">
+                                  <span style={{ width: `${ratio}%` }} />
+                                </div>
+                                <div className="topic-card-footer">
+                                  <span><CheckCircle2 size={14} />{group.solved} solved</span>
+                                  <strong>View questions <ArrowRight size={13} /></strong>
+                                </div>
+                              </SpotlightCard>
+                            </TiltedCard>
+                          );
+                        })}
+                      </div>
+                    </section>
                   )}
                 </>
               ) : (
