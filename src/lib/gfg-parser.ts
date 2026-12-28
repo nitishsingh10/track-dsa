@@ -24,7 +24,22 @@ export type MatchResult<Q extends MatchableQuestion = MatchableQuestion> = {
   matched: { question: Q; submission: NormalizedSubmission; matchedBy: "slug" | "title" }[];
   unmatchedSubmissions: NormalizedSubmission[];
   ambiguousMatches: { questionKey: string; title: string; reason: string }[];
+  resubmissionsCollapsed: number;
 };
+
+/**
+ * Returns the earliest reliable ISO timestamp from two candidates.
+ * Never replaces a known valid timestamp with null or a later resubmission.
+ */
+export function pickEarliestTimestamp(a: string | null, b: string | null): string | null {
+  if (!a) return b;
+  if (!b) return a;
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (Number.isNaN(ta)) return Number.isNaN(tb) ? null : b;
+  if (Number.isNaN(tb)) return a;
+  return ta <= tb ? a : b;
+}
 
 const NON_PROBLEM_KEYS = new Set([
   "count",
@@ -284,16 +299,25 @@ export function matchSubmissionsToQuestions<Q extends MatchableQuestion>(
 ): MatchResult<Q> {
   const bySlug = new Map<string, NormalizedSubmission>();
   const byTitle = new Map<string, NormalizedSubmission[]>();
+  let resubmissionsCollapsed = 0;
 
   for (const sub of submissions) {
     const slug = extractNormalizedSlug(sub.slug || sub.url, platform);
-    if (slug && !bySlug.has(slug)) {
-      bySlug.set(slug, sub);
+    if (slug) {
+      const existing = bySlug.get(slug);
+      if (!existing) {
+        bySlug.set(slug, { ...sub, slug });
+      } else {
+        // Collapse repeated successful submissions of the same question while preserving the earliest timestamp
+        resubmissionsCollapsed += 1;
+        existing.solved_at = pickEarliestTimestamp(existing.solved_at, sub.solved_at);
+        if (!existing.title && sub.title) existing.title = sub.title;
+      }
     }
     const titleKey = normalizeQuestionTitle(sub.title);
     if (titleKey) {
       const list = byTitle.get(titleKey) ?? [];
-      list.push(sub);
+      list.push({ ...sub, slug });
       byTitle.set(titleKey, list);
     }
   }
@@ -306,7 +330,8 @@ export function matchSubmissionsToQuestions<Q extends MatchableQuestion>(
   }
 
   const matched: MatchResult<Q>["matched"] = [];
-  const usedSubmissions = new Set<NormalizedSubmission>();
+  const usedSlugs = new Set<string>();
+  const usedTitles = new Set<string>();
   const ambiguousMatches: MatchResult<Q>["ambiguousMatches"] = [];
 
   for (const question of questions) {
@@ -314,7 +339,9 @@ export function matchSubmissionsToQuestions<Q extends MatchableQuestion>(
     const slugHit = slug ? bySlug.get(slug) : undefined;
     if (slugHit) {
       matched.push({ question, submission: slugHit, matchedBy: "slug" });
-      usedSubmissions.add(slugHit);
+      if (slug) usedSlugs.add(slug);
+      const tKey = normalizeQuestionTitle(slugHit.title);
+      if (tKey) usedTitles.add(tKey);
       continue;
     }
 
@@ -323,23 +350,42 @@ export function matchSubmissionsToQuestions<Q extends MatchableQuestion>(
     const titleHits = byTitle.get(titleKey);
     if (!titleHits || titleHits.length === 0) continue;
 
-    if (titleHits.length > 1 || (dbTitleCounts.get(titleKey) ?? 0) > 1) {
+    // Distinguish genuine ambiguity (multiple distinct slugs / DB questions)
+    // from harmless resubmissions of the exact same question sharing a title!
+    const distinctHitSlugs = new Set(titleHits.map((h) => h.slug).filter(Boolean));
+    if (distinctHitSlugs.size > 1 || (dbTitleCounts.get(titleKey) ?? 0) > 1) {
       ambiguousMatches.push({
         questionKey: question.problem_key,
         title: question.title,
         reason:
-          titleHits.length > 1
-            ? "Multiple upstream submissions share this normalized title."
+          distinctHitSlugs.size > 1
+            ? "Multiple distinct upstream submissions share this normalized title."
             : "Multiple database questions share this normalized title.",
       });
       continue;
     }
 
-    const singleHit = titleHits[0];
-    matched.push({ question, submission: singleHit, matchedBy: "title" });
-    usedSubmissions.add(singleHit);
+    // Collapse resubmissions of this single question into one record with earliest reliable timestamp
+    const collapsed = titleHits.reduce<NormalizedSubmission>((acc, item) => ({
+      ...acc,
+      solved_at: pickEarliestTimestamp(acc.solved_at, item.solved_at),
+    }), { ...titleHits[0] });
+    matched.push({ question, submission: collapsed, matchedBy: "title" });
+    if (collapsed.slug) usedSlugs.add(collapsed.slug);
+    usedTitles.add(titleKey);
   }
 
-  const unmatchedSubmissions = submissions.filter((s) => !usedSubmissions.has(s));
-  return { matched, unmatchedSubmissions, ambiguousMatches };
+  const seenUnmatched = new Set<string>();
+  const unmatchedSubmissions: NormalizedSubmission[] = [];
+  for (const s of submissions) {
+    const slug = extractNormalizedSlug(s.slug || s.url, platform);
+    const tKey = normalizeQuestionTitle(s.title);
+    if ((slug && usedSlugs.has(slug)) || (tKey && usedTitles.has(tKey))) continue;
+    const dedupeKey = slug || tKey;
+    if (!dedupeKey || seenUnmatched.has(dedupeKey)) continue;
+    seenUnmatched.add(dedupeKey);
+    unmatchedSubmissions.push(s);
+  }
+
+  return { matched, unmatchedSubmissions, ambiguousMatches, resubmissionsCollapsed };
 }

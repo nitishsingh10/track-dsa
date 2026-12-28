@@ -6,6 +6,7 @@ import {
   matchSubmissionsToQuestions,
   parseGfgSubmissionsResponse,
   parseGfgTimestamp,
+  pickEarliestTimestamp,
 } from "../src/lib/gfg-parser.ts";
 
 test("1. Top-level result with nested difficulty groups (School, Basic, Easy, Medium, Hard)", () => {
@@ -219,4 +220,56 @@ test("E2E Regression: 1 GFG + 2 LeetCode solved => 3/3 solved with zero duplicat
   runSync();
   assert.equal(solvedProblemsTable.size, 3);
   assert.equal(solvedProblemsTable.get("gfg:rotate-array").solved_at, firstGfgTimestamp);
+});
+
+test("Resubmissions across multiple days collapse to 1 unique solve with EARLIEST timestamp (newest-first LeetCode)", () => {
+  const dbQuestions = [
+    { problem_key: "lc:two-sum", title: "Two Sum", url: "https://leetcode.com/problems/two-sum/", difficulty: "Easy", canonical_key: null },
+  ];
+  // Simulate LeetCode returning 5 accepted submissions newest-first across 5 different days
+  const subs = [
+    { title: "Two Sum", slug: "two-sum", url: "https://leetcode.com/problems/two-sum/", solved_at: "2026-12-28T12:00:00.000Z" },
+    { title: "Two Sum", slug: "two-sum", url: "https://leetcode.com/problems/two-sum/", solved_at: "2026-12-25T12:00:00.000Z" },
+    { title: "Two Sum", slug: "two-sum", url: "https://leetcode.com/problems/two-sum/", solved_at: "2026-12-22T12:00:00.000Z" },
+    { title: "Two Sum", slug: "two-sum", url: "https://leetcode.com/problems/two-sum/", solved_at: "2026-12-20T09:30:00.000Z" },
+    { title: "Two Sum", slug: "two-sum", url: "https://leetcode.com/problems/two-sum/", solved_at: "2026-12-26T12:00:00.000Z" },
+  ];
+
+  const res = matchSubmissionsToQuestions("LeetCode", subs, dbQuestions);
+  assert.equal(res.matched.length, 1);
+  assert.equal(res.resubmissionsCollapsed, 4);
+  assert.equal(res.matched[0].submission.solved_at, "2026-12-20T09:30:00.000Z");
+  assert.equal(res.unmatchedSubmissions.length, 0);
+  assert.equal(res.ambiguousMatches.length, 0);
+});
+
+test("Previously To-do question is recovered via successful resubmission on title fallback without false ambiguity", () => {
+  const dbQuestions = [
+    { problem_key: "gfg:subarray-sum", title: "Subarray with Given Sum", url: "https://www.geeksforgeeks.org/problems/legacy-slug/1", difficulty: "Easy", canonical_key: null },
+  ];
+  // Same single question resubmitted twice under a renamed slug
+  const subs = [
+    { title: "Subarray with Given Sum", slug: "new-slug", url: "https://www.geeksforgeeks.org/problems/new-slug/1", solved_at: "2026-12-28T10:00:00.000Z" },
+    { title: "Subarray with Given Sum", slug: "new-slug", url: "https://www.geeksforgeeks.org/problems/new-slug/1", solved_at: "2026-12-10T08:00:00.000Z" },
+  ];
+
+  const res = matchSubmissionsToQuestions("GeeksforGeeks", subs, dbQuestions);
+  assert.equal(res.matched.length, 1);
+  assert.equal(res.ambiguousMatches.length, 0);
+  assert.equal(res.matched[0].matchedBy, "title");
+  assert.equal(res.matched[0].submission.solved_at, "2026-12-10T08:00:00.000Z");
+});
+
+test("pickEarliestTimestamp preserves earlier date, fills null, and ignores invalid timestamps", () => {
+  assert.equal(
+    pickEarliestTimestamp("2026-12-10T00:00:00.000Z", "2026-12-20T00:00:00.000Z"),
+    "2026-12-10T00:00:00.000Z",
+  );
+  assert.equal(
+    pickEarliestTimestamp("2026-12-20T00:00:00.000Z", "2026-12-10T00:00:00.000Z"),
+    "2026-12-10T00:00:00.000Z",
+  );
+  assert.equal(pickEarliestTimestamp(null, "2026-12-10T00:00:00.000Z"), "2026-12-10T00:00:00.000Z");
+  assert.equal(pickEarliestTimestamp("2026-12-10T00:00:00.000Z", null), "2026-12-10T00:00:00.000Z");
+  assert.equal(pickEarliestTimestamp("invalid", "2026-12-10T00:00:00.000Z"), "2026-12-10T00:00:00.000Z");
 });

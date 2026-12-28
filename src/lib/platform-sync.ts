@@ -38,27 +38,47 @@ async function leetcodeSolved(username: string): Promise<{
   submissions: NormalizedSubmission[];
   rawCount: number;
   missingTimestamps: number;
+  coverage: string;
 }> {
-  const response = await fetchWithRetry("https://leetcode.com/graphql", {
-    method: "POST",
-    headers: { "content-type": "application/json", referer: "https://leetcode.com/" },
-    body: JSON.stringify({
-      query:
-        "query recentAcSubmissionList($username: String!, $limit: Int!) { recentAcSubmissionList(username: $username, limit: $limit) { title titleSlug timestamp } }",
-      variables: { username, limit: 20 },
-    }),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`LeetCode returned ${response.status}.`);
-  const json = await response.json();
-  const list = json?.data?.recentAcSubmissionList;
-  if (!Array.isArray(list)) throw new Error("LeetCode could not find that public profile.");
+  const query =
+    "query recentAcSubmissionList($username: String!, $limit: Int!) { recentAcSubmissionList(username: $username, limit: $limit) { title titleSlug timestamp } }";
 
+  // Request up to 100 recent accepted submissions so resubmissions don't push older solves out of the window.
+  // Fall back to 20 if upstream rejects the larger limit.
+  let list: unknown = null;
+  let usedLimit = 100;
+  for (const limit of [100, 20]) {
+    const response = await fetchWithRetry("https://leetcode.com/graphql", {
+      method: "POST",
+      headers: { "content-type": "application/json", referer: "https://leetcode.com/" },
+      body: JSON.stringify({ query, variables: { username, limit } }),
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      if (limit === 100) continue;
+      throw new Error(`LeetCode returned ${response.status}.`);
+    }
+    const json = await response.json();
+    if (Array.isArray(json?.data?.recentAcSubmissionList)) {
+      list = json.data.recentAcSubmissionList;
+      usedLimit = limit;
+      break;
+    }
+    if (limit === 20) {
+      throw new Error("LeetCode could not find that public profile.");
+    }
+  }
+
+  const arr = (list as { title?: string; titleSlug?: string; timestamp?: string }[]) ?? [];
   let missingTimestamps = 0;
-  const submissions = list
-    .map((item: { title?: string; titleSlug?: string; timestamp?: string }) => {
+  const submissions = arr
+    .map((item) => {
       const slug = extractNormalizedSlug(item.titleSlug ?? "", "LeetCode");
-      const solvedAt = item.timestamp ? new Date(Number(item.timestamp) * 1000).toISOString() : null;
+      const numeric = item.timestamp ? Number(item.timestamp) : NaN;
+      const solvedAt =
+        Number.isFinite(numeric) && numeric > 0
+          ? new Date(numeric * (numeric < 10_000_000_000 ? 1000 : 1)).toISOString()
+          : null;
       if (!solvedAt) missingTimestamps += 1;
       return {
         title: item.title ?? "",
@@ -69,13 +89,14 @@ async function leetcodeSolved(username: string): Promise<{
     })
     .filter((item: NormalizedSubmission) => item.title || item.slug);
 
-  return { submissions, rawCount: list.length, missingTimestamps };
+  return { submissions, rawCount: arr.length, missingTimestamps, coverage: `recent-${usedLimit}` };
 }
 
 async function gfgSolved(username: string): Promise<{
   submissions: NormalizedSubmission[];
   rawCount: number;
   missingTimestamps: number;
+  coverage: string;
 }> {
   const response = await fetchWithRetry(
     "https://practiceapi.geeksforgeeks.org/api/v1/user/problems/submissions/",
@@ -117,6 +138,7 @@ async function gfgSolved(username: string): Promise<{
     submissions: parsed.submissions,
     rawCount: parsed.rawCount,
     missingTimestamps: parsed.missingTimestamps,
+    coverage: "all-public-solved",
   };
 }
 
@@ -287,14 +309,26 @@ export async function syncPlatformForUser(userId: string, platform: Platform, us
                 ${item.difficulty_missing}
               )
               on conflict (user_id, problem_key) do update set
-                solved_at = coalesce(public.solved_problems.solved_at, excluded.solved_at),
-                first_solved_date = coalesce(public.solved_problems.first_solved_date, excluded.first_solved_date)
+                solved_at = case
+                  when public.solved_problems.solved_at is null then excluded.solved_at
+                  when excluded.solved_at is not null and excluded.solved_at < public.solved_problems.solved_at then excluded.solved_at
+                  else public.solved_problems.solved_at
+                end,
+                first_solved_date = case
+                  when public.solved_problems.first_solved_date is null then excluded.first_solved_date
+                  when excluded.first_solved_date is not null and excluded.first_solved_date < public.solved_problems.first_solved_date then excluded.first_solved_date
+                  else public.solved_problems.first_solved_date
+                end
             `
           : sql`
               insert into public.solved_problems (user_id, problem_key, solved_at, source)
               values (${userId}, ${item.problem_key}, ${item.solved_at}, ${source})
               on conflict (user_id, problem_key) do update set
-                solved_at = coalesce(public.solved_problems.solved_at, excluded.solved_at)
+                solved_at = case
+                  when public.solved_problems.solved_at is null then excluded.solved_at
+                  when excluded.solved_at is not null and excluded.solved_at < public.solved_problems.solved_at then excluded.solved_at
+                  else public.solved_problems.solved_at
+                end
             `,
       ),
     );
@@ -303,7 +337,9 @@ export async function syncPlatformForUser(userId: string, platform: Platform, us
   return {
     matched: inserts.length,
     newSolves,
+    recoveredSolves: newSolves,
     alreadySolved,
+    resubmissionsCollapsed: matchResult.resubmissionsCollapsed,
     duplicateCrossPlatform,
     missingDifficultyCount,
     missingTimestampCount: fetched.missingTimestamps,
@@ -315,7 +351,7 @@ export async function syncPlatformForUser(userId: string, platform: Platform, us
     scanned: fetched.submissions.length,
     untracked:
       platform === "GeeksforGeeks" ? matchResult.unmatchedSubmissions.length : undefined,
-    coverage: platform === "LeetCode" ? "recent-20" : "all-public-solved",
+    coverage: fetched.coverage,
     schemaMode: hasM3Schema ? "m3" : "legacy-fallback",
   };
 }
