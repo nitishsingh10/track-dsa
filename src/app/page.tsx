@@ -27,6 +27,14 @@ import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeWeeklyScore } from "@/lib/scoring";
+import {
+  computeSemesterProgress,
+  DEFAULT_SEMESTER,
+  DEFAULT_TOPIC_SORT,
+  filterAndSortTopicGroups,
+  type SemesterId,
+  type TopicSortOrder,
+} from "@/lib/topic-catalog";
 
 type View = "overview" | "questions" | "topics" | "leaderboard" | "profile";
 type ProfileScrollTarget = "solving-history" | "github";
@@ -254,6 +262,8 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [topicSearch, setTopicSearch] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [selectedSemester, setSelectedSemester] = useState<SemesterId>(DEFAULT_SEMESTER);
+  const [topicSortOrder, setTopicSortOrder] = useState<TopicSortOrder>(DEFAULT_TOPIC_SORT);
   const [topicPlatformFilter, setTopicPlatformFilter] = useState<"All" | Platform>("All");
   const [topicDifficultyFilter, setTopicDifficultyFilter] = useState<"All" | Difficulty>("All");
   const [profilePlatformFilter, setProfilePlatformFilter] = useState<"All" | Platform>("All");
@@ -532,16 +542,26 @@ export default function Home() {
       .sort((a, b) => b.questions.length - a.questions.length || a.topic.localeCompare(b.topic));
   }, []);
   const topicGroups = useMemo(() => buildTopicGroups(questions), [questions, buildTopicGroups]);
-  const filteredTopicPool = useMemo(() => questions.filter(matchesTopicFilters), [questions, matchesTopicFilters]);
-  const filteredTopicSolvedCount = useMemo(
-    () => filteredTopicPool.filter((question) => question.solved).length,
-    [filteredTopicPool],
+  const semesterProgress = useMemo(
+    () => computeSemesterProgress(questions, selectedSemester),
+    [questions, selectedSemester],
   );
+  const allSemesterTopicSplit = useMemo(
+    () => filterAndSortTopicGroups(topicGroups, selectedSemester, topicSortOrder),
+    [topicGroups, selectedSemester, topicSortOrder],
+  );
+  const filteredTopicPool = useMemo(() => questions.filter(matchesTopicFilters), [questions, matchesTopicFilters]);
   const filteredTopicGroups = useMemo(
     () => buildTopicGroups(filteredTopicPool),
     [filteredTopicPool, buildTopicGroups],
   );
-  const visibleTopicGroups = filteredTopicGroups.filter((group) =>
+  const filteredSemesterSplit = useMemo(
+    () => filterAndSortTopicGroups(filteredTopicGroups, selectedSemester, topicSortOrder),
+    [filteredTopicGroups, selectedSemester, topicSortOrder],
+  );
+  const semesterTopicGroups = filteredSemesterSplit.groups;
+  const unassignedTopicNames = allSemesterTopicSplit.unassignedTopics;
+  const visibleTopicGroups = semesterTopicGroups.filter((group) =>
     group.topic.toLowerCase().includes(topicSearch.trim().toLowerCase()),
   );
   const activeTopic = selectedTopic ? topicGroups.find((group) => group.topic === selectedTopic) ?? null : null;
@@ -1565,24 +1585,75 @@ export default function Home() {
 
               {!activeTopic ? (
                 <>
-                  <section className="topics-overview-banner" style={{ background: heroGradient }}>
+                  <div className="semester-controls-bar">
+                    <div className="semester-segmented" role="tablist" aria-label="Select academic semester">
+                      {([2, 3] as const).map((sem) => (
+                        <button
+                          key={sem}
+                          type="button"
+                          role="tab"
+                          aria-selected={selectedSemester === sem}
+                          className={`semester-tab ${selectedSemester === sem ? "active" : ""}`}
+                          onClick={() => {
+                            setSelectedSemester(sem);
+                            setSelectedTopic(null);
+                          }}
+                        >
+                          Semester {sem}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="topics-filter-group topic-sort-group" role="group" aria-label="Sort topics by teaching order">
+                      <span className="filter-group-label">Order</span>
+                      {([
+                        { id: "latest", label: "Latest taught" },
+                        { id: "oldest", label: "Oldest taught" },
+                      ] as const).map((option) => (
+                        <button
+                          key={option.id}
+                          type="button"
+                          className={`filter-pill-btn ${topicSortOrder === option.id ? "active" : ""}`}
+                          aria-pressed={topicSortOrder === option.id}
+                          onClick={() => setTopicSortOrder(option.id)}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <section className="topics-overview-banner semester-progress-card" style={{ background: heroGradient }} aria-label={`Semester ${selectedSemester} progress summary`}>
                     <div className="topics-banner-icon"><Layers3 size={22} /></div>
                     <div className="topics-banner-copy">
-                      <span>YOUR PRACTICE MAP</span>
-                      <h2><AnimatedMetric value={filteredTopicGroups.length} /> topics, one clear next step.</h2>
-                      <p>Find a pattern, work through its questions, and watch your progress grow.</p>
+                      <span>SEMESTER {selectedSemester} PROGRESS</span>
+                      <h2><AnimatedMetric value={semesterProgress.topicCount} /> topics · {semesterProgress.completionPct}% complete</h2>
+                      <div className="semester-progress-track" role="progressbar" aria-valuenow={semesterProgress.completionPct} aria-valuemin={0} aria-valuemax={100} aria-label={`Semester ${selectedSemester} completion`}>
+                        <span style={{ width: `${semesterProgress.completionPct}%` }} />
+                      </div>
                     </div>
                     <div className="topics-banner-stats">
-                      <div><strong><AnimatedMetric value={filteredTopicPool.length} /></strong><span>questions</span></div>
-                      <div><strong><AnimatedMetric value={filteredTopicSolvedCount} /></strong><span>solved</span></div>
-                      <div><strong><AnimatedMetric value={Math.max(0, filteredTopicPool.length - filteredTopicSolvedCount)} /></strong><span>to explore</span></div>
+                      <div><strong><AnimatedMetric value={semesterProgress.topicCount} /></strong><span>topics</span></div>
+                      <div><strong><AnimatedMetric value={semesterProgress.totalQuestions} /></strong><span>questions</span></div>
+                      <div><strong><AnimatedMetric value={semesterProgress.solvedQuestions} /></strong><span>solved</span></div>
                     </div>
                   </section>
 
+                  {unassignedTopicNames.length > 0 && (
+                    <div className="unassigned-topics-notice" role="status">
+                      <strong>{unassignedTopicNames.length} {unassignedTopicNames.length === 1 ? "topic is" : "topics are"} unassigned:</strong>{" "}
+                      <span>
+                        Excluded from Semester 2 and Semester 3 until classified in{" "}
+                        <code>src/lib/topic-catalog.ts</code> ({unassignedTopicNames.slice(0, 8).join(", ")}
+                        {unassignedTopicNames.length > 8 ? ` +${unassignedTopicNames.length - 8} more` : ""}).
+                      </span>
+                    </div>
+                  )}
+
                   <div className="topics-toolbar">
                     <div>
-                      <h2>All topics <span>{visibleTopicGroups.length}</span></h2>
-                      <p>Sorted by number of matching questions</p>
+                      <h2>Semester {selectedSemester} topics <span>{visibleTopicGroups.length}</span></h2>
+                      <p>Sorted by teaching order · {topicSortOrder === "latest" ? "Latest taught first" : "Oldest taught first"}</p>
                     </div>
                     <div className="topics-controls">
                       <div className="topics-filter-group" role="group" aria-label="Filter topics by platform">
@@ -1692,14 +1763,18 @@ export default function Home() {
                   ) : (
                     <div className="panel empty-state">
                       <strong>
-                        {topicGroups.length
-                          ? "No topics match the selected filters"
-                          : "Your topic map is ready to fill"}
+                        {unassignedTopicNames.length && semesterTopicGroups.length === 0
+                          ? `No Semester ${selectedSemester} topics classified yet`
+                          : topicGroups.length
+                            ? `No Semester ${selectedSemester} topics match the selected filters`
+                            : "Your topic map is ready to fill"}
                       </strong>
                       <p>
-                        {topicGroups.length
-                          ? "Try adjusting the platform, difficulty, or topic search filters."
-                          : "Sync the shared question sheet to organize questions by topic."}
+                        {unassignedTopicNames.length && semesterTopicGroups.length === 0
+                          ? "Add the authoritative teaching sequence from the Google Sheet to src/lib/topic-catalog.ts so topics are assigned without guessing."
+                          : topicGroups.length
+                            ? "Try adjusting the platform, difficulty, or topic search filters."
+                            : "Sync the shared question sheet to organize questions by topic."}
                       </p>
                       {(topicPlatformFilter !== "All" || topicDifficultyFilter !== "All" || topicSearch.trim()) && (
                         <button

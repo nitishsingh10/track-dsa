@@ -5151,3 +5151,111 @@ h1, h2, h3, p { margin-top: 0; }
     animation: none;
   }
 }
+
+/* =========================================================================
+   Topics — Semester Selector, Teaching-Order Sort & Semester Progress Summary
+   ========================================================================= */
+
+.semester-controls-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.semester-segmented {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--surface-card, rgba(15, 23, 42, 0.55));
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
+}
+
+.semester-tab {
+  padding: 8px 18px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.78));
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.semester-tab:hover {
+  color: var(--ink, #ffffff);
+}
+
+.semester-tab.active {
+  background: var(--accent-fill, var(--accent, #3b82f6));
+  color: #ffffff;
+  border-color: color-mix(in srgb, var(--accent, #3b82f6) 55%, transparent);
+  box-shadow: 0 4px 14px -4px var(--accent-glow, rgba(59, 130, 246, 0.45));
+}
+
+.semester-tab:focus-visible {
+  outline: 2px solid var(--accent, #3b82f6);
+  outline-offset: 2px;
+}
+
+.semester-progress-track {
+  margin-top: 10px;
+  height: 8px;
+  width: 100%;
+  max-width: 380px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+
+.semester-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.92);
+  transition: width 0.25s ease;
+}
+
+.unassigned-topics-notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(251, 191, 36, 0.34);
+  background: rgba(251, 191, 36, 0.1);
+  color: inherit;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.unassigned-topics-notice code {
+  font-size: 0.78rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+@media (max-width: 640px) {
+  .semester-controls-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .semester-segmented {
+    width: 100%;
+  }
+  .semester-tab {
+    flex: 1;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .semester-tab,
+  .semester-progress-track > span {
+    transition: none;
+  }
+}
