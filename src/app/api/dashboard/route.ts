@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth";
+import { clearSessionCookie, getSession } from "@/lib/auth";
 import { getDatabase } from "@/lib/db";
 import { getLatestRefreshStatus } from "@/lib/platform-batch-sync";
 import { computeAllTimeScore, computeStreakFromDates, computeWeeklyWorkload } from "@/lib/scoring";
@@ -71,7 +71,9 @@ export async function GET() {
       `,
       getLatestRefreshStatus(),
     ]);
-    if (!profiles[0]) return NextResponse.json({ error: "This account is no longer available." }, { status: 401 });
+    if (!profiles[0]) {
+      return clearSessionCookie(NextResponse.json({ error: "This account is no longer available." }, { status: 401 }));
+    }
 
     const sorted = (rawLeaders as RawLeaderRow[])
       .map((row) => {

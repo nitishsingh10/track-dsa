@@ -18,7 +18,6 @@ import Aurora from "@/components/react-bits/Aurora";
 import BlurText from "@/components/react-bits/BlurText";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import SignInModal from "@/components/ui/SignInModal";
-import { HomeSkeleton } from "@/components/ui/SkeletonScreens";
 import ThemeControl from "@/components/ui/ThemeControl";
 import {
   DEFAULT_THEME_ID,
@@ -58,8 +57,6 @@ const FEATURES = [
 export default function HomePage() {
   const router = useRouter();
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
-  const [checkingSession, setCheckingSession] = useState(true);
-  const [redirecting, setRedirecting] = useState(false);
   const [signInOpen, setSignInOpen] = useState(false);
 
   const activeTheme = useMemo(() => getThemePreset(themeId), [themeId]);
@@ -80,26 +77,7 @@ export default function HomePage() {
     } catch {
       /* ignore storage errors */
     }
-
-    let active = true;
-    void fetch("/api/auth/session", { cache: "no-store" })
-      .then((response) => {
-        if (!active) return;
-        if (response.ok) {
-          setRedirecting(true);
-          router.replace("/");
-          return;
-        }
-        setCheckingSession(false);
-      })
-      .catch(() => {
-        if (active) setCheckingSession(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [router]);
+  }, []);
 
   return (
     <div
@@ -118,10 +96,7 @@ export default function HomePage() {
       </div>
 
       <main className="spatial-stage home-layout">
-        {checkingSession || redirecting ? (
-          <HomeSkeleton />
-        ) : (
-          <div className="home-frame">
+        <div className="home-frame">
             <header className="admin-topbar">
               <div className="brand">
                 <span className="brand-mark">
@@ -214,14 +189,12 @@ export default function HomePage() {
               ))}
             </section>
           </div>
-        )}
 
         {signInOpen && (
           <SignInModal
             close={() => setSignInOpen(false)}
             onSignedIn={() => {
               setSignInOpen(false);
-              setRedirecting(true);
               router.replace("/");
             }}
           />

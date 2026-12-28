@@ -270,8 +270,6 @@ export default function Home() {
   const [publicSolvedDates, setPublicSolvedDates] = useState<Record<string, string | null>>({});
   const [publicActivity, setPublicActivity] = useState<Record<string, number>>({});
   const [publicSolvedCount, setPublicSolvedCount] = useState<number | null>(null);
-  const autoSyncKey = useRef("");
-  const syncProfileRef = useRef<(platform: Platform) => Promise<void>>(async () => undefined);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const topbarRef = useRef<HTMLElement>(null);
   const solvingHistoryRef = useRef<HTMLElement>(null);
@@ -700,20 +698,6 @@ export default function Home() {
       setSyncing(false);
     }
   }, [profile.leetcode_username, profile.gfg_username, questions.length, notify, refreshDashboard]);
-
-  useEffect(() => { syncProfileRef.current = syncProfile; }, [syncProfile]);
-
-  useEffect(() => {
-    if (!session || !questions.length || (!profile.leetcode_username && !profile.gfg_username)) return;
-    const key = `${session.id}:${profile.leetcode_username}:${profile.gfg_username}:${questions.length}`;
-    if (autoSyncKey.current === key) return;
-    autoSyncKey.current = key;
-    const timer = window.setTimeout(() => {
-      if (profile.leetcode_username) void syncProfileRef.current("LeetCode");
-      if (profile.gfg_username) void syncProfileRef.current("GeeksforGeeks");
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [session, profile.leetcode_username, profile.gfg_username, questions.length]);
 
   const initialSyncDoneForSessionRef = useRef<string | null>(null);
 

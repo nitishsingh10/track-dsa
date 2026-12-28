@@ -27,28 +27,38 @@ function sanitizeErrorMessage(error: unknown): string {
 export async function getLatestRefreshStatus(): Promise<RefreshStatusSummary> {
   try {
     const sql = getDatabase();
-    const [latestRows, successRows] = await Promise.all([
-      sql`
-        select started_at, completed_at, status, error_summary
+    const rows = await sql`
+      select
+        latest.started_at,
+        latest.status,
+        latest.error_summary,
+        (
+          select completed_at
+          from public.refresh_runs
+          where status in ('success', 'partial_failure')
+            and completed_at is not null
+          order by completed_at desc
+          limit 1
+        ) as last_successful_at
+      from (
+        select started_at, status, error_summary
         from public.refresh_runs
         where status <> 'skipped_overlap'
         order by started_at desc
         limit 1
-      `,
-      sql`
-        select completed_at
-        from public.refresh_runs
-        where status in ('success', 'partial_failure')
-          and completed_at is not null
-        order by completed_at desc
-        limit 1
-      `,
-    ]);
-    const latest = latestRows[0] as { started_at?: string; completed_at?: string; status?: RefreshStatusSummary["status"]; error_summary?: string | null } | undefined;
-    const lastSuccess = successRows[0] as { completed_at?: string } | undefined;
+      ) latest
+    `;
+    const latest = rows[0] as
+      | {
+          started_at?: string;
+          status?: RefreshStatusSummary["status"];
+          error_summary?: string | null;
+          last_successful_at?: string | null;
+        }
+      | undefined;
     return {
       lastAttemptedAt: latest?.started_at ? new Date(latest.started_at).toISOString() : null,
-      lastSuccessfulAt: lastSuccess?.completed_at ? new Date(lastSuccess.completed_at).toISOString() : null,
+      lastSuccessfulAt: latest?.last_successful_at ? new Date(latest.last_successful_at).toISOString() : null,
       status: latest?.status ?? "idle",
       errorSummary: latest?.error_summary ?? null,
     };
