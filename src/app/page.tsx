@@ -1838,8 +1838,8 @@ export default function Home() {
                             imageHeight="100%"
                             radius={20}
                             perspective={900}
-                            rotateAmplitude={7}
-                            scaleOnHover={1.025}
+                            rotateAmplitude={4.5}
+                            scaleOnHover={1.02}
                             smoothness={0.72}
                             glare={0.35}
                             glareColor={activeTheme.accentColor}
@@ -1867,13 +1867,11 @@ export default function Home() {
                                 <span className="topic-card-icon">
                                   {stats.isCompleted ? <CheckCircle2 size={17} /> : <Layers3 size={17} />}
                                 </span>
-                                {stats.isCompleted ? (
+                                {stats.isCompleted && (
                                   <span className="topic-completed-badge">
                                     <CheckCircle2 size={11} />
                                     COMPLETED
                                   </span>
-                                ) : (
-                                  <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
                                 )}
                               </div>
                               <h3>{group.topic}</h3>
@@ -1899,7 +1897,6 @@ export default function Home() {
                                     {stats.completionPct}% complete
                                   </span>
                                 </span>
-                                <strong>View questions <ArrowRight size={13} /></strong>
                               </div>
                             </SpotlightCard>
                           </TiltedCard>
@@ -1957,8 +1954,8 @@ export default function Home() {
                               imageHeight="100%"
                               radius={20}
                               perspective={900}
-                              rotateAmplitude={7}
-                              scaleOnHover={1.025}
+                              rotateAmplitude={4.5}
+                              scaleOnHover={1.02}
                               smoothness={0.72}
                               glare={0.35}
                               glareColor={activeTheme.accentColor}
@@ -1986,13 +1983,11 @@ export default function Home() {
                                   <span className="topic-card-icon">
                                     {stats.isCompleted ? <CheckCircle2 size={17} /> : <Layers3 size={17} />}
                                   </span>
-                                  {stats.isCompleted ? (
+                                  {stats.isCompleted && (
                                     <span className="topic-completed-badge">
                                       <CheckCircle2 size={11} />
                                       COMPLETED
                                     </span>
-                                  ) : (
-                                    <span className="topic-card-arrow"><ArrowUpRight size={15} /></span>
                                   )}
                                 </div>
                                 <h3>{group.topic}</h3>
@@ -2018,7 +2013,6 @@ export default function Home() {
                                       {stats.completionPct}% complete
                                     </span>
                                   </span>
-                                  <strong>View questions <ArrowRight size={13} /></strong>
                                 </div>
                               </SpotlightCard>
                             </TiltedCard>
