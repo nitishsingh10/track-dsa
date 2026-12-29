@@ -1911,22 +1911,21 @@ h1, h2, h3, p { margin-top: 0; }
   display: grid;
   grid-template-columns: minmax(0, 1.92fr) minmax(280px, 0.92fr);
   gap: 16px;
-  align-items: stretch;
+  align-items: start;
 }
 .hero-portal-col {
   position: relative;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
 }
 
 /* Weekly Leaderboard Hero Card (no redundant outer box) */
 .weekly-hero-board {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 14px;
   margin: 0;
   padding: clamp(20px, 2.5vw, 26px);
@@ -5530,12 +5529,15 @@ h1, h2, h3, p { margin-top: 0; }
 .mini-garden-weekdays,
 .mini-garden-grid {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
+  grid-template-columns: repeat(7, 18px);
+  gap: 5px;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .mini-garden-weekdays {
-  margin-bottom: 4px;
+  margin-bottom: 5px;
   text-align: center;
   font-size: 0.6rem;
   font-weight: 600;
@@ -5543,9 +5545,9 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
 .mini-garden-cell {
+  width: 18px;
+  height: 18px;
   aspect-ratio: 1 / 1;
-  width: 100%;
-  max-height: 18px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid transparent;
@@ -5607,4 +5609,217 @@ h1, h2, h3, p { margin-top: 0; }
   height: 9px;
   max-height: 9px;
   border-radius: 2px;
+}
+
+/* =========================================================================
+   Overview — Monthly Question Goal Card & Cumulative Step-Line Graph
+   ========================================================================= */
+
+.monthly-goal-card.is-goal-achieved {
+  border-color: color-mix(in srgb, #10b981 52%, var(--line, rgba(255, 255, 255, 0.14)));
+}
+
+.monthly-goal-track {
+  margin: 8px 0 6px;
+  height: 6px;
+  width: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.monthly-goal-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent, #60a5fa), #a78bfa);
+  transition: width 0.25s ease;
+}
+
+.monthly-goal-card.is-goal-achieved .monthly-goal-track > span {
+  background: linear-gradient(90deg, #10b981, #34d399);
+}
+
+.monthly-goal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.monthly-goal-foot .text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.monthly-goal-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.monthly-goal-form input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.18));
+  background: rgba(0, 0, 0, 0.28);
+  color: inherit;
+  font-size: 0.82rem;
+}
+
+.mg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--line, rgba(255, 255, 255, 0.16));
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  cursor: pointer;
+}
+
+.mg-btn.is-save {
+  background: var(--accent-fill, var(--accent, #3b82f6));
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.monthly-goal-msg {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.7rem;
+}
+
+.monthly-goal-msg.is-ok { color: #34d399; }
+.monthly-goal-msg.is-err { color: #f87171; }
+
+.cumulative-panel {
+  margin-top: 16px;
+  padding: 20px 22px;
+}
+
+.cumulative-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.cumulative-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent, #60a5fa);
+}
+
+.cumulative-title-row h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--ink-primary, var(--ink, #f8fafc));
+}
+
+.cumulative-head p {
+  margin: 3px 0 0;
+  font-size: 0.8rem;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.72));
+}
+
+.cumulative-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cumulative-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 14px;
+  margin-bottom: 12px;
+}
+
+.cumulative-big {
+  font-size: 1.9rem;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary, var(--ink, #f8fafc));
+}
+
+.cumulative-delta {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--accent, #60a5fa);
+  background: var(--accent-soft, rgba(96, 165, 250, 0.14));
+}
+
+.cumulative-hover-readout {
+  margin-left: auto;
+  font-size: 0.78rem;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.8));
+  font-variant-numeric: tabular-nums;
+}
+
+.cumulative-chart-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.cumulative-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-width: 320px;
+}
+
+.cumulative-gridline {
+  stroke: var(--line-soft, rgba(255, 255, 255, 0.08));
+  stroke-width: 1;
+}
+
+.cumulative-axis-text {
+  fill: var(--ink-muted, rgba(226, 232, 240, 0.62));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cumulative-crosshair {
+  stroke: var(--accent, #60a5fa);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  opacity: 0.7;
+}
+
+.cumulative-quality-note {
+  margin: 10px 0 0;
+  font-size: 0.74rem;
+  color: var(--ink-muted, rgba(226, 232, 240, 0.68));
+}
+
+@media (max-width: 640px) {
+  .mini-garden-weekdays,
+  .mini-garden-grid {
+    grid-template-columns: repeat(7, 16px);
+    gap: 4px;
+  }
+  .mini-garden-cell {
+    width: 16px;
+    height: 16px;
+  }
+  .cumulative-hover-readout {
+    margin-left: 0;
+    width: 100%;
+  }
 }
