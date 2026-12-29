@@ -61,6 +61,15 @@ create table if not exists public.daily_target_changes (
   saved_at timestamptz not null default now()
 );
 
+create table if not exists public.monthly_goals (
+  user_id uuid not null references public.app_users (id) on delete cascade,
+  month_key text not null check (month_key ~ '^\d{4}-\d{2}$'),
+  target_questions integer not null check (target_questions > 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, month_key)
+);
+
 create table if not exists public.refresh_runs (
   id uuid primary key default gen_random_uuid(),
   trigger_source text not null default 'cron' check (trigger_source in ('cron', 'manual')),

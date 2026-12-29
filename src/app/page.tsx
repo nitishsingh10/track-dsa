@@ -25,6 +25,8 @@ import TiltedCard from "@/components/react-bits/TiltedCard";
 import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
 import MonthlySolvingGarden from "@/components/ui/MonthlySolvingGarden";
+import MonthlyGoalCard from "@/components/ui/MonthlyGoalCard";
+import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeWeeklyScore } from "@/lib/scoring";
@@ -1292,28 +1294,6 @@ export default function Home() {
                         Good to see you, {firstName}. Consistent daily sessions keep you climbing the weekly rankings one pattern at a time.
                       </p>
                       <MonthlySolvingGarden questions={questions} currentUserId={session?.id ?? null} />
-                      <div className="bento-obsidian-foot">
-                        <span>{solved.length} solved total</span>
-                        <button type="button" className="link-button" style={{ color: "var(--obsidian-link)" }} onClick={() => navigateTo("topics")}>
-                          Explore topics <ArrowRight size={12} />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="bento-horizon-strip">
-                      <div className="horizon-strip-info">
-                        <strong>{activeTheme.name}</strong>
-                        <span>{`${activeTheme.contrastLabel} · ${activeTheme.description}`}</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="bento-play-btn"
-                        style={{ width: "auto", padding: "0 12px", borderRadius: "999px", fontSize: "10px", fontWeight: 700, gap: "4px", display: "inline-flex" }}
-                        onClick={() => navigateTo("leaderboard")}
-                      >
-                        <span>Rankings</span>
-                        <ArrowUpRight size={12} />
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -1350,17 +1330,13 @@ export default function Home() {
                   <div className="stat-foot">You’re building a habit</div>
                 </SpotlightCard>
 
-                <SpotlightCard className="stat-card" theme={surfaceTheme} spotlightColor={spotlightTone} intensity={0.18} spotlightSize={220} borderGlow={0.2}>
-                  <div className="stat-card-top">
-                    <span className="stat-icon purple"><CalendarDays size={18} /></span>
-                    <span className="stat-trend positive">This month</span>
-                  </div>
-                  <div className="stat-value">
-                    <AnimatedMetric value={solved.filter((q) => q.solved_at?.slice(0, 7) === todayKey().slice(0, 7)).length} />
-                  </div>
-                  <div className="stat-label">Solved this month</div>
-                  <div className="stat-foot">Keep up the great pace</div>
-                </SpotlightCard>
+                <MonthlyGoalCard
+                  solvedThisMonthFallback={solved.filter((q) => q.solved_at?.slice(0, 7) === todayKey().slice(0, 7)).length}
+                  isSignedIn={Boolean(session)}
+                  surfaceTheme={surfaceTheme}
+                  spotlightTone={spotlightTone}
+                  refreshTick={refreshTick}
+                />
 
                 <SpotlightCard className="stat-card" theme={surfaceTheme} spotlightColor={spotlightTone} intensity={0.18} spotlightSize={220} borderGlow={0.2}>
                   <div className="stat-card-top">
@@ -1379,6 +1355,8 @@ export default function Home() {
                   </div>
                 </SpotlightCard>
               </div>
+
+              <CumulativeProgressChart questions={questions} />
             </>
           )}
 
