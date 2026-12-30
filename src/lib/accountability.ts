@@ -1,8 +1,20 @@
-import { addDaysToDateKey, getWeekBoundsIST, todayDateKeyIST } from "@/lib/scoring";
+import {
+  addDaysToDateKey,
+  getWeekBoundsIST,
+  normalizeDateKey,
+  todayDateKeyIST,
+} from "@/lib/scoring";
 
 export type DailyTargetRow = {
   effective_date: string; // YYYY-MM-DD (IST)
   target_points: number;
+};
+
+export type DailyDifficultyBreakdown = {
+  easy: number;
+  medium: number;
+  hard: number;
+  missingDifficulty: number;
 };
 
 export type DayDataStatus =
@@ -19,6 +31,11 @@ export type DailyEvaluation = {
   actual: number;
   weeklyPoint: 0 | 1;
   status: DayDataStatus;
+  easyCount: number;
+  mediumCount: number;
+  hardCount: number;
+  missingDifficultyCount: number;
+  reason: string | null;
 };
 
 export type CandidateWeeklyInput = {
@@ -28,6 +45,7 @@ export type CandidateWeeklyInput = {
   gfg_username: string;
   targets: DailyTargetRow[];
   workloadByDate: Record<string, number>;
+  difficultyByDate?: Record<string, DailyDifficultyBreakdown>;
   /** Dates (YYYY-MM-DD) where a platform sync failed or could not be verified. */
   incompleteSyncDates?: Iterable<string>;
 };
@@ -64,11 +82,14 @@ export function resolveTargetForDate(
   targets: DailyTargetRow[],
   dateKey: string,
 ): number | null {
-  let chosen: DailyTargetRow | null = null;
+  const normalizedTargetDate = normalizeDateKey(dateKey) ?? dateKey;
+  let chosen: { date: string; target_points: number } | null = null;
   for (const row of targets) {
-    if (row.effective_date <= dateKey) {
-      if (!chosen || row.effective_date > chosen.effective_date) {
-        chosen = row;
+    const rowDate = normalizeDateKey(row.effective_date);
+    if (!rowDate || !Number.isFinite(row.target_points) || row.target_points <= 0) continue;
+    if (rowDate <= normalizedTargetDate) {
+      if (!chosen || rowDate > chosen.date) {
+        chosen = { date: rowDate, target_points: Number(row.target_points) };
       }
     }
   }
@@ -107,36 +128,100 @@ export function evaluateCandidateWeek(
   const dailyBreakdown: DailyEvaluation[] = days.map((date) => {
     const target = resolveTargetForDate(candidate.targets, date);
     const actual = Number(candidate.workloadByDate[date] ?? 0);
+    const diff = candidate.difficultyByDate?.[date] ?? {
+      easy: 0,
+      medium: 0,
+      hard: 0,
+      missingDifficulty: 0,
+    };
+    const baseDiag = {
+      easyCount: diff.easy,
+      mediumCount: diff.medium,
+      hardCount: diff.hard,
+      missingDifficultyCount: diff.missingDifficulty,
+    };
 
     if (!hasPlatformConnected) {
-      return { date, target, actual, weeklyPoint: 0, status: "no_platform" };
+      return {
+        date,
+        target,
+        actual,
+        weeklyPoint: 0,
+        status: "no_platform",
+        ...baseDiag,
+        reason: "No connected LeetCode or GeeksforGeeks profile.",
+      };
     }
 
     if (target === null) {
-      return { date, target: null, actual, weeklyPoint: 0, status: "no_target" };
+      return {
+        date,
+        target: null,
+        actual,
+        weeklyPoint: 0,
+        status: "no_target",
+        ...baseDiag,
+        reason: "No effective daily target configured for this date.",
+      };
     }
 
     if (date > todayIST) {
-      return { date, target, actual, weeklyPoint: 0, status: "pending" };
+      return {
+        date,
+        target,
+        actual,
+        weeklyPoint: 0,
+        status: "pending",
+        ...baseDiag,
+        reason: "Future calendar day (IST).",
+      };
+    }
+
+    // IMPORTANT: If the user already proved actual >= target via verified solves,
+    // award the completed day EVEN IF a later sync run failed!
+    if (actual >= target) {
+      evaluatedDays += 1;
+      completedDays += 1;
+      return {
+        date,
+        target,
+        actual,
+        weeklyPoint: 1,
+        status: "met",
+        ...baseDiag,
+        reason: null,
+      };
     }
 
     if (incompleteSet.has(date)) {
       syncIncomplete = true;
-      return { date, target, actual, weeklyPoint: 0, status: "sync_incomplete" };
+      return {
+        date,
+        target,
+        actual,
+        weeklyPoint: 0,
+        status: "sync_incomplete",
+        ...baseDiag,
+        reason: "Platform sync failed on this date; day not penalized.",
+      };
     }
 
-    // If today is still in progress and user already met target, award it right away;
-    // otherwise wait until day ends (or count as met/missed for past days).
     evaluatedDays += 1;
-    if (actual >= target) {
-      completedDays += 1;
-      return { date, target, actual, weeklyPoint: 1, status: "met" };
-    }
-
     missedDays += 1;
     missedActualWorkload += actual;
     missedTargetWorkload += target;
-    return { date, target, actual, weeklyPoint: 0, status: "missed" };
+    return {
+      date,
+      target,
+      actual,
+      weeklyPoint: 0,
+      status: "missed",
+      ...baseDiag,
+      reason:
+        diff.missingDifficulty > 0
+          ? `Workload ${actual}/${target} (${diff.missingDifficulty} solve(s) missing verified difficulty).`
+          : `Workload ${actual}/${target} pts below daily target.`,
+    };
   });
 
   const missedCompletionPct =
