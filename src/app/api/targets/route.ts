@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getDatabase } from "@/lib/db";
 import { resolveTargetForDate, type DailyTargetRow } from "@/lib/accountability";
-import { todayDateKeyIST, tomorrowDateKeyIST, pointsForDifficulty } from "@/lib/scoring";
+import { normalizeDateKey, todayDateKeyIST, tomorrowDateKeyIST, pointsForDifficulty } from "@/lib/scoring";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,15 +32,15 @@ async function fetchTargetChangeLog(
       order by saved_at desc, id desc
       limit 50
     `;
-    const changeLog = (rows as TargetChangeLogRow[]).map((r) => ({
+    const changeLog = (rows as { id: unknown; effective_date: unknown; previous_target_points: unknown; new_target_points: unknown; saved_at: unknown }[]).map((r) => ({
       id: String(r.id),
-      effective_date: r.effective_date.slice(0, 10),
+      effective_date: normalizeDateKey(r.effective_date) ?? "",
       previous_target_points:
         r.previous_target_points === null || r.previous_target_points === undefined
           ? null
           : Number(r.previous_target_points),
       new_target_points: Number(r.new_target_points),
-      saved_at: r.saved_at,
+      saved_at: String(r.saved_at),
     }));
     return { changeLog, auditLogAvailable: true };
   } catch {
@@ -70,10 +70,12 @@ export async function GET() {
         order by effective_date desc
         limit 90
       `;
-      history = (rows as { effective_date: string; target_points: number }[]).map((r) => ({
-        effective_date: r.effective_date.slice(0, 10),
-        target_points: Number(r.target_points),
-      }));
+      history = (rows as { effective_date: unknown; target_points: unknown }[])
+        .map((r) => ({
+          effective_date: normalizeDateKey(r.effective_date) ?? "",
+          target_points: Number(r.target_points),
+        }))
+        .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points > 0);
     } catch {
       migrationRequired = true;
     }
@@ -208,10 +210,12 @@ export async function PUT(request: Request) {
         : Promise.resolve({ changeLog: [] as TargetChangeLogRow[], auditLogAvailable: false }),
     ]);
 
-    const history: DailyTargetRow[] = (rows as { effective_date: string; target_points: number }[]).map((r) => ({
-      effective_date: r.effective_date.slice(0, 10),
-      target_points: Number(r.target_points),
-    }));
+    const history: DailyTargetRow[] = (rows as { effective_date: unknown; target_points: unknown }[])
+      .map((r) => ({
+        effective_date: normalizeDateKey(r.effective_date) ?? "",
+        target_points: Number(r.target_points),
+      }))
+      .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points > 0);
     const confirmedPending =
       history.find((row) => row.effective_date === tomorrowIST)?.target_points ?? raw;
 

@@ -34,15 +34,43 @@ export const SCORE_WEIGHTS = {
   maxWeeklyPoints: 7,
 } as const;
 
+export function normalizeDifficulty(difficulty: string | null | undefined): ScoreDifficulty | null {
+  if (typeof difficulty !== "string") return null;
+  const normalized = difficulty.trim().toLowerCase();
+  if (normalized === "easy") return "Easy";
+  if (normalized === "medium") return "Medium";
+  if (normalized === "hard") return "Hard";
+  return null;
+}
+
 export function pointsForDifficulty(difficulty: string | null | undefined): number {
-  if (difficulty === "Easy") return DIFFICULTY_POINTS.Easy;
-  if (difficulty === "Medium") return DIFFICULTY_POINTS.Medium;
-  if (difficulty === "Hard") return DIFFICULTY_POINTS.Hard;
+  const norm = normalizeDifficulty(difficulty);
+  if (norm === "Easy") return DIFFICULTY_POINTS.Easy;
+  if (norm === "Medium") return DIFFICULTY_POINTS.Medium;
+  if (norm === "Hard") return DIFFICULTY_POINTS.Hard;
   return 0;
 }
 
 export function isValidDifficulty(difficulty: string | null | undefined): difficulty is ScoreDifficulty {
-  return difficulty === "Easy" || difficulty === "Medium" || difficulty === "Hard";
+  return normalizeDifficulty(difficulty) !== null;
+}
+
+/**
+ * Safely converts a Postgres DATE/TIMESTAMPTZ/Date/ISO string into `YYYY-MM-DD`.
+ * Never throws `.slice is not a function` when a driver returns a Date instance.
+ */
+export function normalizeDateKey(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(trimmed)) return trimmed.slice(0, 10);
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : dateKeyIST(parsed);
+  }
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : dateKeyIST(value);
+  }
+  return null;
 }
 
 /**
