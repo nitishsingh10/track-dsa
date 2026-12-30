@@ -95,7 +95,7 @@ export async function GET() {
         };
         return {
           ...base,
-          // Cumulative overall points: (Easy × 1) + (Medium × 3) + (Hard × 5)
+          // Cumulative overall points: (Easy × 1) + (Medium × 2) + (Hard × 3)
           score: computeAllTimeScore(base),
           // Separate weekly workload points (weekly consistency 0..7 is served by /api/weekly-leaderboard)
           weekly_score: computeWeeklyWorkload(base),

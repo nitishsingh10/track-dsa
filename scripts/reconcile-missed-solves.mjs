@@ -136,8 +136,8 @@ function dateKeyIST(iso) {
 
 function ptsFor(difficulty) {
   if (difficulty === "Easy") return 1;
-  if (difficulty === "Medium") return 3;
-  if (difficulty === "Hard") return 5;
+  if (difficulty === "Medium") return 2;
+  if (difficulty === "Hard") return 3;
   return 0;
 }
 

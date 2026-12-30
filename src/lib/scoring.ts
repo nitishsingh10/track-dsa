@@ -23,8 +23,8 @@ export type ScoreBreakdownInput = {
  */
 export const DIFFICULTY_POINTS: Record<ScoreDifficulty, number> = {
   Easy: 1,
-  Medium: 3,
-  Hard: 5,
+  Medium: 2,
+  Hard: 3,
 };
 
 export const SCORE_WEIGHTS = {
@@ -151,7 +151,7 @@ export function computeStreakFromDates(dateKeys: Iterable<string>, reference: Da
 
 /**
  * Cumulative overall points formula:
- * Overall points = (Easy × 1) + (Medium × 3) + (Hard × 5)
+ * Overall points = (Easy × 1) + (Medium × 2) + (Hard × 3)
  * Never resets weekly. Missing difficulties contribute 0 and are never guessed.
  */
 export function computeAllTimeScore(member: ScoreBreakdownInput): number {

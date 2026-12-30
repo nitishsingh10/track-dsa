@@ -455,7 +455,7 @@ export default function MovableLeaderboard({
           )}
 
           <div className="lb-staircase-foot">
-            <span>Easy 1 pt · Medium 3 pts · Hard 5 pts · First-solve only (never resets)</span>
+            <span>Easy 1 pt · Medium 2 pts · Hard 3 pts · First-solve only (never resets)</span>
             <span>All-time overall rankings</span>
           </div>
         </section>

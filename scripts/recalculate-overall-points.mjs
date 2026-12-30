@@ -1,5 +1,5 @@
 /**
- * Idempotent Overall Points Recalculation Script (1/3/5 scoring rules).
+ * Idempotent Overall Points Recalculation Script (1/2/3 scoring rules).
  *
  * Compares old vs new overall totals per candidate using actual question difficulties
  * from `public.problems`, flags any solved questions with missing difficulty (excludes
@@ -12,7 +12,7 @@
 import { neon } from "@neondatabase/serverless";
 
 const OLD_WEIGHTS = { Easy: 10, Medium: 20, Hard: 40 };
-const NEW_WEIGHTS = { Easy: 1, Medium: 3, Hard: 5 };
+const NEW_WEIGHTS = { Easy: 1, Medium: 2, Hard: 3 };
 
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
@@ -79,7 +79,7 @@ async function main() {
   console.log("------------------------------------------------------------------");
   for (const [, stats] of byUser.entries()) {
     console.log(
-      `${stats.display_name.padEnd(24)} E:${stats.easy} M:${stats.medium} H:${stats.hard} Missing:${stats.missing} | Old(10/20/40): ${stats.oldDifficultyPts} -> New(1/3/5): ${stats.newOverallPts}`,
+      `${stats.display_name.padEnd(24)} E:${stats.easy} M:${stats.medium} H:${stats.hard} Missing:${stats.missing} | Old(10/20/40): ${stats.oldDifficultyPts} -> New(1/2/3): ${stats.newOverallPts}`,
     );
   }
 
@@ -108,15 +108,15 @@ async function main() {
         overall_points_awarded = case
           when s.duplicate_of_problem_key is not null then 0
           when p.difficulty = 'Easy' then 1
-          when p.difficulty = 'Medium' then 3
-          when p.difficulty = 'Hard' then 5
+          when p.difficulty = 'Medium' then 2
+          when p.difficulty = 'Hard' then 3
           else 0
         end,
         workload_points = case
           when s.duplicate_of_problem_key is not null then 0
           when p.difficulty = 'Easy' then 1
-          when p.difficulty = 'Medium' then 3
-          when p.difficulty = 'Hard' then 5
+          when p.difficulty = 'Medium' then 2
+          when p.difficulty = 'Hard' then 3
           else 0
         end,
         canonical_key = coalesce(s.canonical_key, p.canonical_key)

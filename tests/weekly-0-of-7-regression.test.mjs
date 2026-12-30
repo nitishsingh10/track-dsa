@@ -21,8 +21,8 @@ test("Case-insensitive difficulty normalization never guesses unknown values", (
   assert.equal(normalizeDifficulty(null), null);
 
   assert.equal(pointsForDifficulty("easy"), 1);
-  assert.equal(pointsForDifficulty("MEDIUM"), 3);
-  assert.equal(pointsForDifficulty("Hard"), 5);
+  assert.equal(pointsForDifficulty("MEDIUM"), 2);
+  assert.equal(pointsForDifficulty("Hard"), 3);
   assert.equal(pointsForDifficulty(undefined), 0);
 });
 
@@ -35,8 +35,8 @@ test("normalizeDateKey safely handles strings, ISO timestamps, and JS Date objec
 });
 
 test("Basic workload completion and combined difficulty weights", () => {
-  assert.equal(pointsForDifficulty("Easy") * 2 + pointsForDifficulty("Hard"), 7);
-  assert.equal(pointsForDifficulty("Easy") + pointsForDifficulty("Medium"), 4);
+  assert.equal(pointsForDifficulty("Easy") * 2 + pointsForDifficulty("Hard"), 5);
+  assert.equal(pointsForDifficulty("Easy") + pointsForDifficulty("Medium"), 3);
 
   const res = evaluateCandidateWeek(
     {
@@ -110,18 +110,18 @@ test("E2E Regression: Mon-Fri exact table produces 4/7 completed target days", (
         gfg_username: "student_gfg",
         targets,
         workloadByDate: {
-          "2026-12-21": 5, // Mon: 1 Hard (5) vs 5 -> Completed
-          "2026-12-22": 6, // Tue: 2 Medium (6) vs 5 -> Completed
+          "2026-12-21": 5, // Mon: 1 Hard (3) + 1 Medium (2) = 5 vs 5 -> Completed
+          "2026-12-22": 6, // Tue: 3 Medium (6) vs 5 -> Completed
           "2026-12-23": 2, // Wed: 2 Easy (2) vs 5 -> Incomplete
-          "2026-12-24": 3, // Thu: 1 Medium (3) vs 3 -> Completed
-          "2026-12-25": 6, // Fri: 1 Hard + 1 Easy (6) vs 5 -> Completed
+          "2026-12-24": 3, // Thu: 1 Hard (3) vs 3 -> Completed
+          "2026-12-25": 6, // Fri: 2 Hard (6) vs 5 -> Completed
         },
         difficultyByDate: {
-          "2026-12-21": { easy: 0, medium: 0, hard: 1, missingDifficulty: 0 },
-          "2026-12-22": { easy: 0, medium: 2, hard: 0, missingDifficulty: 0 },
+          "2026-12-21": { easy: 0, medium: 1, hard: 1, missingDifficulty: 0 },
+          "2026-12-22": { easy: 0, medium: 3, hard: 0, missingDifficulty: 0 },
           "2026-12-23": { easy: 2, medium: 0, hard: 0, missingDifficulty: 0 },
-          "2026-12-24": { easy: 0, medium: 1, hard: 0, missingDifficulty: 0 },
-          "2026-12-25": { easy: 1, medium: 0, hard: 1, missingDifficulty: 0 },
+          "2026-12-24": { easy: 0, medium: 0, hard: 1, missingDifficulty: 0 },
+          "2026-12-25": { easy: 0, medium: 0, hard: 2, missingDifficulty: 0 },
         },
       },
     ],
@@ -140,6 +140,5 @@ test("E2E Regression: Mon-Fri exact table produces 4/7 completed target days", (
   assert.equal(student.dailyBreakdown[3].status, "met");
   assert.equal(student.dailyBreakdown[4].status, "met");
   assert.equal(student.dailyBreakdown[0].hardCount, 1);
-  assert.equal(student.dailyBreakdown[4].easyCount, 1);
-  assert.equal(student.dailyBreakdown[4].hardCount, 1);
+  assert.equal(student.dailyBreakdown[4].hardCount, 2);
 });
