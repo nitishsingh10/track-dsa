@@ -34,7 +34,7 @@ This safely adds (without dropping or overwriting existing rows):
 node --env-file=.env.production.local scripts/recalculate-overall-points.mjs --dry-run
 ```
 
-Review the old (`10/20/40`) vs new (`1/3/5`) totals and any flagged rows with missing difficulty. Once approved, run without `--dry-run`:
+Review the old (`10/20/40`) vs new (`1/2/3`) totals and any flagged rows with missing difficulty. Once approved, run without `--dry-run`:
 
 ```bash
 node --env-file=.env.production.local scripts/recalculate-overall-points.mjs

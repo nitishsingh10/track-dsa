@@ -1,4 +1,4 @@
--- M3 Migration: First-solve uniqueness, 1/3/5 scoring, daily workload targets,
+-- M3 Migration: First-solve uniqueness, 1/2/3 scoring, daily workload targets,
 -- weekly consistency results, and scheduled refresh tracking.
 -- Safe to rerun (fully idempotent).
 
@@ -38,7 +38,7 @@ create unique index if not exists solved_problems_user_canonical_unique_idx
 create index if not exists solved_problems_user_first_date_idx
   on public.solved_problems (user_id, first_solved_date desc);
 
--- 3. Recalculate overall_points_awarded and workload_points idempotently using 1/3/5 rules
+-- 3. Recalculate overall_points_awarded and workload_points idempotently using 1/2/3 rules
 -- Missing or unrecognized difficulty is flagged and excluded (0 pts), never guessed.
 update public.solved_problems s
 set
@@ -53,15 +53,15 @@ set
   overall_points_awarded = case
     when s.duplicate_of_problem_key is not null then 0
     when p.difficulty = 'Easy' then 1
-    when p.difficulty = 'Medium' then 3
-    when p.difficulty = 'Hard' then 5
+    when p.difficulty = 'Medium' then 2
+    when p.difficulty = 'Hard' then 3
     else 0
   end,
   workload_points = case
     when s.duplicate_of_problem_key is not null then 0
     when p.difficulty = 'Easy' then 1
-    when p.difficulty = 'Medium' then 3
-    when p.difficulty = 'Hard' then 5
+    when p.difficulty = 'Medium' then 2
+    when p.difficulty = 'Hard' then 3
     else 0
   end,
   canonical_key = coalesce(s.canonical_key, p.canonical_key)

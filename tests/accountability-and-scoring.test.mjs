@@ -29,17 +29,17 @@ function secondsUntilNextRefresh(nowMs) {
   return Math.max(0, Math.ceil((next.getTime() - nowMs) / 1000));
 }
 
-test("Difficulty weights are 1/3/5 and missing difficulty gives 0", () => {
+test("Difficulty weights are 1/2/3 and missing difficulty gives 0", () => {
   assert.equal(pointsForDifficulty("Easy"), 1);
-  assert.equal(pointsForDifficulty("Medium"), 3);
-  assert.equal(pointsForDifficulty("Hard"), 5);
+  assert.equal(pointsForDifficulty("Medium"), 2);
+  assert.equal(pointsForDifficulty("Hard"), 3);
   assert.equal(pointsForDifficulty(null), 0);
   assert.equal(pointsForDifficulty(undefined), 0);
   assert.equal(pointsForDifficulty("Unknown"), 0);
 });
 
-test("Overall cumulative formula = Easy*1 + Medium*3 + Hard*5", () => {
-  assert.equal(computeAllTimeScore({ easy_count: 10, medium_count: 4, hard_count: 2 }), 32);
+test("Overall cumulative formula = Easy*1 + Medium*2 + Hard*3", () => {
+  assert.equal(computeAllTimeScore({ easy_count: 10, medium_count: 4, hard_count: 2 }), 24);
   assert.equal(computeAllTimeScore({ easy_count: 0, medium_count: 0, hard_count: 0 }), 0);
 });
 

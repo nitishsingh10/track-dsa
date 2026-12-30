@@ -137,7 +137,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
           </div>
           <span className="dt-lock-pill">
             <Lock size={11} />
-            Easy 1 · Med 3 · Hard 5
+            Easy 1 · Med 2 · Hard 3
           </span>
         </div>
         <p className="dt-lock-note">
@@ -158,7 +158,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
         <div className="dt-title">
           <Target size={16} />
           <strong>Daily Workload Target</strong>
-          <span className="dt-weight-chip">Easy 1 · Medium 3 · Hard 5</span>
+          <span className="dt-weight-chip">Easy 1 · Medium 2 · Hard 3</span>
         </div>
 
         <button
