@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import AnimatedMetric from "@/components/ui/AnimatedMetric";
 
-type DailyTargetApiResponse = {
+export type DailyTargetApiResponse = {
   todayIST: string;
   activeTargetToday: number | null;
   pendingTargetTomorrow: number | null;
@@ -17,6 +17,7 @@ interface DailyGoalCardProps {
   surfaceTheme: "light" | "dark";
   spotlightTone: string;
   refreshTick?: number;
+  data?: DailyTargetApiResponse | null;
   onAdjustGoal: () => void;
 }
 
@@ -25,17 +26,19 @@ export default function DailyGoalCard({
   surfaceTheme,
   spotlightTone,
   refreshTick = 0,
+  data: externalData,
   onAdjustGoal,
 }: DailyGoalCardProps) {
-  const [data, setData] = useState<DailyTargetApiResponse | null>(null);
+  const [internalData, setInternalData] = useState<DailyTargetApiResponse | null>(null);
+  const useExternal = externalData !== undefined;
 
   const load = useCallback(async () => {
-    if (!isSignedIn) return;
+    if (!isSignedIn || useExternal) return;
     try {
       const res = await fetch("/api/targets", { cache: "no-store" });
       if (!res.ok) return;
       const json = (await res.json()) as DailyTargetApiResponse;
-      setData({
+      setInternalData({
         todayIST: json.todayIST,
         activeTargetToday: json.activeTargetToday,
         pendingTargetTomorrow: json.pendingTargetTomorrow,
@@ -44,12 +47,13 @@ export default function DailyGoalCard({
     } catch {
       /* keep last known state */
     }
-  }, [isSignedIn]);
+  }, [isSignedIn, useExternal]);
 
   useEffect(() => {
     void load();
   }, [load, refreshTick]);
 
+  const data = useExternal ? externalData : internalData;
   const target = data?.activeTargetToday ?? null;
   const workload = data?.todayWorkload ?? 0;
   const hasTarget = target !== null && target > 0;
@@ -75,7 +79,7 @@ export default function DailyGoalCard({
               Met today
             </>
           ) : (
-            "Easy 1 · Med 2 · Hard 3"
+            "Easy 1 · Medium 2 · Hard 3"
           )}
         </span>
       </div>

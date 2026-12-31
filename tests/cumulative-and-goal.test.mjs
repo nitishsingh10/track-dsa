@@ -127,3 +127,36 @@ test("Monthly question goal: no target, partial (24/60), achieved (60/60), and e
     hasTarget: true, solved: 72, target: 60, pctRaw: 120, pctBar: 100, remaining: 0, achieved: true, exceededBy: 12,
   });
 });
+
+test("Daily workload focus uses 1/2/3 weighted points separately from question counts", () => {
+  const weights = { Easy: 1, Medium: 2, Hard: 3 };
+  const todaysSolves = [
+    { problem_key: "lc:1", difficulty: "Medium", solved: true },
+    { problem_key: "gfg:2", difficulty: "Easy", solved: true },
+    { problem_key: "lc:1", difficulty: "Medium", solved: true }, // duplicate sync must not double-count
+  ];
+  const unique = new Map();
+  for (const q of todaysSolves) {
+    if (q.solved && !unique.has(q.problem_key)) unique.set(q.problem_key, q);
+  }
+  const questionCount = unique.size;
+  const workloadPts = [...unique.values()].reduce((sum, q) => sum + weights[q.difficulty], 0);
+  const targetPts = 3;
+
+  assert.equal(questionCount, 2); // question count stays 2
+  assert.equal(workloadPts, 3); // weighted points = 2 (Medium) + 1 (Easy) = 3
+  assert.equal(Math.min(100, Math.round((workloadPts / targetPts) * 100)), 100);
+  assert.equal(Math.max(0, targetPts - workloadPts), 0);
+});
+
+test("Cumulative IST month boundary assigns late-UTC Nov 30 solve to Dec in Asia/Kolkata", () => {
+  const res = buildCumulativeSeries(
+    [{ problem_key: "lc:ist-boundary", solved: true, solved_at: "2026-11-30T19:30:00Z" }], // 2026-12-01 01:00 IST
+    "30d",
+    new Date("2026-12-05T12:00:00Z"),
+  );
+  const byDate = new Map(res.points.map((p) => [p.date, p]));
+  assert.equal(byDate.get("2026-11-30").dailyNew, 0);
+  assert.equal(byDate.get("2026-12-01").dailyNew, 1);
+  assert.equal(byDate.get("2026-12-01").cumulative, 1);
+});

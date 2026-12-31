@@ -26,11 +26,11 @@ import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
 import MonthlySolvingGarden from "@/components/ui/MonthlySolvingGarden";
 import MonthlyGoalCard from "@/components/ui/MonthlyGoalCard";
-import DailyGoalCard from "@/components/ui/DailyGoalCard";
+import DailyGoalCard, { type DailyTargetApiResponse } from "@/components/ui/DailyGoalCard";
 import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
-import { computeWeeklyScore } from "@/lib/scoring";
+import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 import {
   computeSemesterProgress,
   computeTopicCardStats,
@@ -311,6 +311,34 @@ export default function Home() {
   const [refreshTick, setRefreshTick] = useState(0);
   const [leaderboardRefreshing, setLeaderboardRefreshing] = useState(false);
   const leaderboardRefreshInFlight = useRef(false);
+  const [dailyTargetData, setDailyTargetData] = useState<DailyTargetApiResponse | null>(null);
+
+  useEffect(() => {
+    if (!session) {
+      setDailyTargetData(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/targets", { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const json = (await res.json()) as DailyTargetApiResponse;
+        if (cancelled) return;
+        setDailyTargetData({
+          todayIST: json.todayIST,
+          activeTargetToday: json.activeTargetToday,
+          pendingTargetTomorrow: json.pendingTargetTomorrow,
+          todayWorkload: Number(json.todayWorkload ?? 0),
+        });
+      } catch {
+        /* keep last known state */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [session, refreshTick, view]);
 
   // Theme State (4 Contrast Systems + Special GTA VI)
   const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
@@ -535,7 +563,6 @@ export default function Home() {
     [profileSolvedList],
   );
   const solvedToday = solved.filter((q) => q.solved_at && dateKey(q.solved_at) === todayKey()).length;
-  const progress = Math.min(100, Math.round((solvedToday / Math.max(1, profile.daily_goal)) * 100));
   const activity = useMemo(() => {
     const map: Record<string, number> = {};
     for (const q of solved) {
@@ -1021,7 +1048,14 @@ export default function Home() {
 
   const isViewingOwnProfile = view === "profile" && (!publicProfile || isCandidateSelf(publicProfile));
   const isNavItemActive = (id: View) => (id === "profile" ? isViewingOwnProfile : view === id);
-  const remainingToday = Math.max(0, profile.daily_goal - solvedToday);
+  const todayWorkloadPts = dailyTargetData?.todayWorkload ?? 0;
+  const effectiveTargetPts = dailyTargetData?.activeTargetToday ?? null;
+  const hasDailyTarget = effectiveTargetPts !== null && effectiveTargetPts > 0;
+  const dailyTargetMet = hasDailyTarget && todayWorkloadPts >= effectiveTargetPts;
+  const remainingPts = hasDailyTarget ? Math.max(0, effectiveTargetPts - todayWorkloadPts) : 0;
+  const dailyFocusProgress = hasDailyTarget
+    ? Math.min(100, Math.round((todayWorkloadPts / effectiveTargetPts) * 100))
+    : 0;
   const firstName = profile.display_name.split(" ")[0] || "Coder";
   const heroGradient = activeTheme.heroGradient;
   const spotlightTone = activeTheme.accentColor;
@@ -1130,9 +1164,13 @@ export default function Home() {
                 <Sparkles size={14} />
                 <span>Daily goal</span>
               </div>
-              <p>Five focused problems a day builds lasting instincts.</p>
-              <div className="tip-progress"><span style={{ width: `${progress}%` }} /></div>
-              <small>{`${solvedToday} of ${profile.daily_goal} solved today`}</small>
+              <p>Easy 1 · Medium 2 · Hard 3</p>
+              <div className="tip-progress"><span style={{ width: `${dailyFocusProgress}%` }} /></div>
+              <small>
+                {hasDailyTarget
+                  ? `${todayWorkloadPts} / ${effectiveTargetPts} pts earned today`
+                  : `Today's workload: ${todayWorkloadPts} ${todayWorkloadPts === 1 ? "pt" : "pts"}`}
+              </small>
             </div>
 
             <button
@@ -1255,9 +1293,9 @@ export default function Home() {
                                 </span>
                                 <span className="weekly-solve-pill">
                                   <ArrowUpRight size={12} />
-                                  {`${person.solved_this_week ?? 0} this week`}
+                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts this week`}
                                 </span>
-                                <span className="weekly-total">{`${person.solved_count} total`}</span>
+                                <span className="weekly-total">{`${person.score ?? computeAllTimeScore(person)} pts total`}</span>
                               </button>
                             );
                           })}
@@ -1275,17 +1313,27 @@ export default function Home() {
                     <div className="bento-focus-card" style={{ background: heroGradient }}>
                       <div className="bento-focus-copy">
                         <span className="bento-focus-kicker">TODAY&apos;S FOCUS</span>
-                        <h3>{solvedToday >= profile.daily_goal ? "Goal Complete" : `${remainingToday} To Go`}</h3>
-                        <p>{`${solvedToday} of ${profile.daily_goal} solved today`}</p>
+                        <h3>
+                          {hasDailyTarget
+                            ? dailyTargetMet
+                              ? "Goal Complete"
+                              : `${remainingPts} ${remainingPts === 1 ? "pt" : "pts"} to go`
+                            : "No target set"}
+                        </h3>
+                        <p>
+                          {hasDailyTarget
+                            ? `${todayWorkloadPts} / ${effectiveTargetPts} pts earned today · ${solvedToday} ${solvedToday === 1 ? "question" : "questions"} solved`
+                            : `${todayWorkloadPts} ${todayWorkloadPts === 1 ? "pt" : "pts"} earned today · ${solvedToday} ${solvedToday === 1 ? "question" : "questions"} solved`}
+                        </p>
                       </div>
                       <div className="bento-focus-right">
-                        <div className="progress-ring" style={{ "--progress": `${progress}%` } as CSSProperties}>
+                        <div className="progress-ring" style={{ "--progress": `${dailyFocusProgress}%` } as CSSProperties}>
                           <div>
                             <strong>
-                              <AnimatedMetric value={solvedToday} />
-                              <span className="ring-denom">/{profile.daily_goal}</span>
+                              <AnimatedMetric value={todayWorkloadPts} />
+                              {hasDailyTarget && <span className="ring-denom">/{effectiveTargetPts}</span>}
                             </strong>
-                            <small>done</small>
+                            <small>pts</small>
                           </div>
                         </div>
                       </div>
@@ -1332,14 +1380,16 @@ export default function Home() {
                   </div>
                   <div className="stat-value">
                     <AnimatedMetric value={streak} />
-                    <span className="stat-unit"> days</span>
+                    <span className="stat-unit">{streak === 1 ? " day" : " days"}</span>
                   </div>
                   <div className="stat-label">Current streak</div>
                   <div className="stat-foot">You’re building a habit</div>
                 </SpotlightCard>
 
                 <MonthlyGoalCard
-                  solvedThisMonthFallback={solved.filter((q) => q.solved_at?.slice(0, 7) === todayKey().slice(0, 7)).length}
+                  solvedThisMonthFallback={
+                    solved.filter((q) => q.solved_at && dateKey(q.solved_at).slice(0, 7) === todayKey().slice(0, 7)).length
+                  }
                   isSignedIn={Boolean(session)}
                   surfaceTheme={surfaceTheme}
                   spotlightTone={spotlightTone}
@@ -1351,6 +1401,7 @@ export default function Home() {
                   surfaceTheme={surfaceTheme}
                   spotlightTone={spotlightTone}
                   refreshTick={refreshTick}
+                  data={dailyTargetData}
                   onAdjustGoal={() => {
                     setLeaderboardInitialTab("weekly");
                     navigateTo("leaderboard");
