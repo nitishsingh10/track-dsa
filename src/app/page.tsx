@@ -1216,7 +1216,10 @@ export default function Home() {
               </div>
 
               <div className="top-actions">
-                <label className="search-box top-search">
+                <label
+                  className="search-box top-search"
+                  onClick={() => searchInputRef.current?.focus()}
+                >
                   <Search size={14} />
                   <input
                     ref={searchInputRef}
@@ -1226,6 +1229,11 @@ export default function Home() {
                     onChange={(event) => {
                       setSearch(event.target.value);
                       if (event.target.value && view !== "questions") navigateTo("questions");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.currentTarget.blur();
+                      }
                     }}
                   />
                   <kbd>⌘K</kbd>
