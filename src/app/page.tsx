@@ -276,6 +276,7 @@ export default function Home() {
   const [topicSortOrder, setTopicSortOrder] = useState<TopicSortOrder>(DEFAULT_TOPIC_SORT);
   const [topicPlatformFilter, setTopicPlatformFilter] = useState<"All" | Platform>("All");
   const [topicDifficultyFilter, setTopicDifficultyFilter] = useState<"All" | Difficulty>("All");
+  const [topicStatusFilter, setTopicStatusFilter] = useState<"All" | "Solved" | "Not solved">("All");
   const [profilePlatformFilter, setProfilePlatformFilter] = useState<"All" | Platform>("All");
   const [questionFilter, setQuestionFilter] = useState("All");
   const [platformFilter, setPlatformFilter] = useState("All platforms");
@@ -630,9 +631,13 @@ export default function Home() {
     () => (activeTopic ? activeTopic.questions.filter(matchesTopicFilters) : []),
     [activeTopic, matchesTopicFilters],
   );
-  const topicQuestionList = activeTopicFilteredQuestions.filter((question) =>
-    `${question.title} ${question.platform} ${question.difficulty}`.toLowerCase().includes(topicSearch.trim().toLowerCase()),
-  );
+  const topicQuestionList = activeTopicFilteredQuestions.filter((question) => {
+    if (topicStatusFilter === "Solved" && !question.solved) return false;
+    if (topicStatusFilter === "Not solved" && question.solved) return false;
+    return `${question.title} ${question.platform} ${question.difficulty}`
+      .toLowerCase()
+      .includes(topicSearch.trim().toLowerCase());
+  });
 
   const isCandidateSelf = useCallback(
     (candidate: { id?: string; leetcode_username?: string } | null | undefined) => {
@@ -686,6 +691,7 @@ export default function Home() {
       }
       setView("topics");
       setSelectedTopic(topicName);
+      setTopicStatusFilter("All");
       if (typeof window !== "undefined") {
         window.scrollTo({ top: 0, behavior: "auto" });
       }
@@ -1827,9 +1833,33 @@ export default function Home() {
                   <section className="panel questions-panel">
                     <div className="question-toolbar">
                       <div className="question-tabs">
-                        <button type="button" className="selected">
-                          <BookOpen size={14} />Matching questions<span>{activeTopicFilteredQuestions.length}</span>
-                        </button>
+                        {(["All", "Solved", "Not solved"] as const).map((statusOption) => {
+                          const count =
+                            statusOption === "All"
+                              ? activeTopicFilteredQuestions.length
+                              : statusOption === "Solved"
+                                ? activeTopicFilteredQuestions.filter((q) => q.solved).length
+                                : activeTopicFilteredQuestions.filter((q) => !q.solved).length;
+                          return (
+                            <button
+                              key={statusOption}
+                              type="button"
+                              className={topicStatusFilter === statusOption ? "selected" : ""}
+                              aria-pressed={topicStatusFilter === statusOption}
+                              onClick={() => setTopicStatusFilter(statusOption)}
+                            >
+                              {statusOption === "All" ? (
+                                <BookOpen size={14} />
+                              ) : statusOption === "Solved" ? (
+                                <CheckCircle2 size={14} />
+                              ) : (
+                                <Target size={14} />
+                              )}
+                              {statusOption === "All" ? "All questions" : statusOption}
+                              <span>{count}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                       <div className="question-tools topic-detail-tools">
                         <div className="topics-filter-group" role="group" aria-label="Filter topic questions by platform">
