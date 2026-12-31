@@ -12,6 +12,7 @@ import { neon } from "@neondatabase/serverless";
 const REQUIRED_TABLES = [
   "daily_targets",
   "daily_target_changes",
+  "monthly_goals",
   "refresh_runs",
   "weekly_results",
 ];
@@ -162,6 +163,21 @@ async function main() {
   await sql`
     create index if not exists daily_target_changes_user_saved_idx
       on public.daily_target_changes (user_id, saved_at desc)
+  `;
+
+  await sql`
+    create table if not exists public.monthly_goals (
+      user_id uuid not null references public.app_users (id) on delete cascade,
+      month_key text not null check (month_key ~ '^\\d{4}-\\d{2}$'),
+      target_questions integer not null check (target_questions > 0),
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now(),
+      primary key (user_id, month_key)
+    )
+  `;
+  await sql`
+    create index if not exists monthly_goals_user_month_idx
+      on public.monthly_goals (user_id, month_key desc)
   `;
 
   await sql`

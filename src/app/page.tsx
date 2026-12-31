@@ -26,6 +26,7 @@ import BlurText from "@/components/react-bits/BlurText";
 import MovableLeaderboard from "@/components/react-bits/MovableLeaderboard";
 import MonthlySolvingGarden from "@/components/ui/MonthlySolvingGarden";
 import MonthlyGoalCard from "@/components/ui/MonthlyGoalCard";
+import DailyGoalCard from "@/components/ui/DailyGoalCard";
 import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
@@ -270,6 +271,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [topicSearch, setTopicSearch] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [leaderboardInitialTab, setLeaderboardInitialTab] = useState<"all-time" | "weekly">("all-time");
   const [selectedSemester, setSelectedSemester] = useState<SemesterFilter>(DEFAULT_SEMESTER_FILTER);
   const [topicSortOrder, setTopicSortOrder] = useState<TopicSortOrder>(DEFAULT_TOPIC_SORT);
   const [topicPlatformFilter, setTopicPlatformFilter] = useState<"All" | Platform>("All");
@@ -1338,22 +1340,16 @@ export default function Home() {
                   refreshTick={refreshTick}
                 />
 
-                <SpotlightCard className="stat-card" theme={surfaceTheme} spotlightColor={spotlightTone} intensity={0.18} spotlightSize={220} borderGlow={0.2}>
-                  <div className="stat-card-top">
-                    <span className="stat-icon blue"><Zap size={18} /></span>
-                    <span className="stat-chip">Daily goal</span>
-                  </div>
-                  <div className="stat-value">
-                    <AnimatedMetric value={profile.daily_goal} />
-                    <span className="stat-unit"> / day</span>
-                  </div>
-                  <div className="stat-label">Your target</div>
-                  <div className="stat-foot">
-                    <button type="button" className="text-action" onClick={() => setModal("profile")}>
-                      Adjust goal <ArrowRight size={12} />
-                    </button>
-                  </div>
-                </SpotlightCard>
+                <DailyGoalCard
+                  isSignedIn={Boolean(session)}
+                  surfaceTheme={surfaceTheme}
+                  spotlightTone={spotlightTone}
+                  refreshTick={refreshTick}
+                  onAdjustGoal={() => {
+                    setLeaderboardInitialTab("weekly");
+                    navigateTo("leaderboard");
+                  }}
+                />
               </div>
 
               <CumulativeProgressChart questions={questions} />
@@ -1928,6 +1924,7 @@ export default function Home() {
               refreshStatus={refreshStatus}
               refreshTick={refreshTick}
               isRefreshing={leaderboardRefreshing}
+              initialTab={leaderboardInitialTab}
               onInspectMember={(member) => void openLeaderboardProfile(member)}
             />
           )}

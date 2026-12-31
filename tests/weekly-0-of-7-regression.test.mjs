@@ -142,3 +142,35 @@ test("E2E Regression: Mon-Fri exact table produces 4/7 completed target days", (
   assert.equal(student.dailyBreakdown[0].hardCount, 1);
   assert.equal(student.dailyBreakdown[4].hardCount, 2);
 });
+
+test("Section 4 exact 1/2/3 weekly example: target 3 across Mon-Fri yields 3 completed target-days", () => {
+  const targets = [{ effective_date: "2026-12-21", target_points: 3 }];
+  const res = evaluateCandidateWeek(
+    {
+      id: "s1",
+      display_name: "Learner",
+      leetcode_username: "lc",
+      gfg_username: "gfg",
+      targets,
+      workloadByDate: {
+        "2026-12-21": pointsForDifficulty("Hard"), // Mon: 1 Hard = 3 -> Completed
+        "2026-12-22": pointsForDifficulty("Medium"), // Tue: 1 Medium = 2 -> Incomplete
+        "2026-12-23": pointsForDifficulty("Easy") * 2, // Wed: 2 Easy = 2 -> Incomplete
+        "2026-12-24": pointsForDifficulty("Medium") + pointsForDifficulty("Easy"), // Thu: 1M + 1E = 3 -> Completed
+        "2026-12-25": pointsForDifficulty("Hard") * 2, // Fri: 2 Hard = 6 -> Completed
+      },
+    },
+    "2026-12-21",
+    new Date("2026-12-25T12:00:00Z"), // Friday IST (5 eligible days so far)
+  );
+  assert.equal(res.evaluatedDays, 5);
+  assert.equal(res.completedDays, 3);
+  assert.equal(res.weeklyPoints, 3);
+  assert.equal(res.missedDays, 2);
+  assert.deepEqual(
+    res.dailyBreakdown.slice(0, 5).map((d) => d.status),
+    ["met", "missed", "missed", "met", "met"],
+  );
+  assert.equal(res.dailyBreakdown[5].status, "pending");
+  assert.equal(res.dailyBreakdown[6].status, "pending");
+});

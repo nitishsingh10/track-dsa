@@ -87,6 +87,7 @@ interface MovableLeaderboardProps {
   refreshStatus?: RefreshStatusSummary | null;
   refreshTick?: number;
   isRefreshing?: boolean;
+  initialTab?: BoardPeriod;
   onInspectMember: (member: LeaderboardMember) => void;
 }
 
@@ -131,10 +132,15 @@ export default function MovableLeaderboard({
   refreshStatus,
   refreshTick = 0,
   isRefreshing = false,
+  initialTab = "all-time",
   onInspectMember,
 }: MovableLeaderboardProps) {
-  const [boardPeriod, setBoardPeriod] = useState<BoardPeriod>("all-time");
+  const [boardPeriod, setBoardPeriod] = useState<BoardPeriod>(initialTab);
   const [showScoreInfo, setShowScoreInfo] = useState(false);
+
+  useEffect(() => {
+    setBoardPeriod(initialTab);
+  }, [initialTab]);
 
   // Weekly consistency state (independent from All-Time overall points)
   const currentBounds = useMemo(() => getWeekBoundsIST(), []);
