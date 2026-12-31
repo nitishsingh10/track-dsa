@@ -10,13 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { emptyProfile, todayKey, type Difficulty, type Platform, type Question, type UserProfile } from "@/lib/data";
-import {
-  DEFAULT_THEME_ID,
-  getThemePreset,
-  isThemeId,
-  THEME_STORAGE_KEY,
-  type ThemeId,
-} from "@/lib/themes";
+import { useThemePreference } from "@/lib/use-theme";
 import Aurora from "@/components/react-bits/Aurora";
 import ThemeControl from "@/components/ui/ThemeControl";
 import AnimatedMetric from "@/components/ui/AnimatedMetric";
@@ -346,17 +340,9 @@ export default function Home() {
     };
   }, [session, refreshTick, view]);
 
-  // Theme State (4 Contrast Systems + Special GTA VI)
-  const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
-  const activeTheme = useMemo(() => getThemePreset(themeId), [themeId]);
+  // Theme State (synced via <head> init script + useSyncExternalStore to prevent default-theme flash)
+  const { themeId, themeHydrated, activeTheme, handleThemeChange } = useThemePreference();
   const surfaceTheme = activeTheme.spotlightSurface;
-
-  const handleThemeChange = useCallback((nextId: ThemeId) => {
-    setThemeId(nextId);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, nextId);
-    } catch { /* ignore storage errors */ }
-  }, []);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -448,8 +434,6 @@ export default function Home() {
       topicsFiltersHydratedRef.current = true;
 
       window.history.replaceState({ view: initialView, candidate: null } satisfies NavHistoryState, "", window.location.href);
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-      if (isThemeId(savedTheme)) setThemeId(savedTheme);
     } catch {
       topicsFiltersHydratedRef.current = true;
     }
@@ -1068,18 +1052,20 @@ export default function Home() {
   return (
     <div
       className="app-viewport"
-      data-theme={themeId}
+      data-theme={themeHydrated ? themeId : undefined}
       style={
-        {
-          "--sky-zenith": activeTheme.zenithColor,
-          "--sky-mid": activeTheme.midSkyColor,
-          "--sky-horizon": activeTheme.horizonColor,
-        } as CSSProperties
+        themeHydrated
+          ? ({
+              "--sky-zenith": activeTheme.zenithColor,
+              "--sky-mid": activeTheme.midSkyColor,
+              "--sky-horizon": activeTheme.horizonColor,
+            } as CSSProperties)
+          : undefined
       }
     >
       {/* Full-Screen Animated Backdrop */}
       <div className="realworld-backdrop" aria-hidden="true">
-        <Aurora theme={activeTheme} />
+        {themeHydrated && <Aurora theme={activeTheme} />}
       </div>
 
       <main className="spatial-stage">

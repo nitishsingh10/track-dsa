@@ -13,19 +13,13 @@ import {
   Trophy,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import Aurora from "@/components/react-bits/Aurora";
 import BlurText from "@/components/react-bits/BlurText";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import SignInModal from "@/components/ui/SignInModal";
 import ThemeControl from "@/components/ui/ThemeControl";
-import {
-  DEFAULT_THEME_ID,
-  getThemePreset,
-  isThemeId,
-  THEME_STORAGE_KEY,
-  type ThemeId,
-} from "@/lib/themes";
+import { useThemePreference } from "@/lib/use-theme";
 
 const FEATURES = [
   {
@@ -56,43 +50,25 @@ const FEATURES = [
 
 export default function HomePage() {
   const router = useRouter();
-  const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
+  const { themeId, themeHydrated, activeTheme, handleThemeChange } = useThemePreference();
   const [signInOpen, setSignInOpen] = useState(false);
-
-  const activeTheme = useMemo(() => getThemePreset(themeId), [themeId]);
-
-  const handleThemeChange = useCallback((nextId: ThemeId) => {
-    setThemeId(nextId);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, nextId);
-    } catch {
-      /* ignore storage errors */
-    }
-  }, []);
-
-  useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-      if (isThemeId(savedTheme)) setThemeId(savedTheme);
-    } catch {
-      /* ignore storage errors */
-    }
-  }, []);
 
   return (
     <div
       className="app-viewport"
-      data-theme={themeId}
+      data-theme={themeHydrated ? themeId : undefined}
       style={
-        {
-          "--sky-zenith": activeTheme.zenithColor,
-          "--sky-mid": activeTheme.midSkyColor,
-          "--sky-horizon": activeTheme.horizonColor,
-        } as CSSProperties
+        themeHydrated
+          ? ({
+              "--sky-zenith": activeTheme.zenithColor,
+              "--sky-mid": activeTheme.midSkyColor,
+              "--sky-horizon": activeTheme.horizonColor,
+            } as CSSProperties)
+          : undefined
       }
     >
       <div className="realworld-backdrop" aria-hidden="true">
-        <Aurora theme={activeTheme} />
+        {themeHydrated && <Aurora theme={activeTheme} />}
       </div>
 
       <main className="spatial-stage home-layout">
@@ -147,7 +123,10 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="home-hero-card" style={{ background: activeTheme.heroGradient }}>
+                <div
+                  className="home-hero-card"
+                  style={themeHydrated ? { background: activeTheme.heroGradient } : undefined}
+                >
                   <span className="bento-focus-kicker">
                     <Sparkles size={12} /> DAILY DISCIPLINE
                   </span>

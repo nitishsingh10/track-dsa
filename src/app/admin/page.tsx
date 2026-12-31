@@ -5,13 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import Aurora from "@/components/react-bits/Aurora";
 import ThemeControl from "@/components/ui/ThemeControl";
-import {
-  DEFAULT_THEME_ID,
-  getThemePreset,
-  isThemeId,
-  THEME_STORAGE_KEY,
-  type ThemeId,
-} from "@/lib/themes";
+import { useThemePreference } from "@/lib/use-theme";
 
 type AdminUser = { id: string; email: string; display_name: string; profile_complete: boolean; password_set: boolean; created_at: string };
 
@@ -29,15 +23,7 @@ export default function AdminPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  const [themeId, setThemeId] = useState<ThemeId>(DEFAULT_THEME_ID);
-  const activeTheme = getThemePreset(themeId);
-
-  const handleThemeChange = useCallback((nextId: ThemeId) => {
-    setThemeId(nextId);
-    try {
-      localStorage.setItem(THEME_STORAGE_KEY, nextId);
-    } catch { /* ignore storage errors */ }
-  }, []);
+  const { themeId, themeHydrated, activeTheme, handleThemeChange } = useThemePreference();
 
   const loadUsers = useCallback(async () => {
     const response = await fetch("/api/admin/users", { cache: "no-store" });
@@ -54,10 +40,6 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-      if (isThemeId(savedTheme)) setThemeId(savedTheme);
-    } catch { /* ignore */ }
     const outcome = new URLSearchParams(window.location.search).get("google");
     const messages: Record<string, string> = {
       connected: "Google Sheets access is connected.",
@@ -168,17 +150,19 @@ export default function AdminPage() {
   return (
     <div
       className="app-viewport"
-      data-theme={themeId}
+      data-theme={themeHydrated ? themeId : undefined}
       style={
-        {
-          "--sky-zenith": activeTheme.zenithColor,
-          "--sky-mid": activeTheme.midSkyColor,
-          "--sky-horizon": activeTheme.horizonColor,
-        } as CSSProperties
+        themeHydrated
+          ? ({
+              "--sky-zenith": activeTheme.zenithColor,
+              "--sky-mid": activeTheme.midSkyColor,
+              "--sky-horizon": activeTheme.horizonColor,
+            } as CSSProperties)
+          : undefined
       }
     >
       <div className="realworld-backdrop" aria-hidden="true">
-        <Aurora theme={activeTheme} />
+        {themeHydrated && <Aurora theme={activeTheme} />}
       </div>
 
       <main className="spatial-stage admin-layout">
