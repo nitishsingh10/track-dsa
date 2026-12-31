@@ -28,8 +28,16 @@ const REQUIRED_SOLVED_COLUMNS = [
   "created_at",
 ];
 
+const REQUIRED_MONTHLY_GOAL_COLUMNS = [
+  "user_id",
+  "month_key",
+  "target_questions",
+  "created_at",
+  "updated_at",
+];
+
 async function inspectSchema(sql) {
-  const [tableRows, colRows, problemColRows] = await Promise.all([
+  const [tableRows, colRows, monthlyColRows, problemColRows] = await Promise.all([
     sql`
       select table_name
       from information_schema.tables
@@ -47,6 +55,13 @@ async function inspectSchema(sql) {
       select column_name
       from information_schema.columns
       where table_schema = 'public'
+        and table_name = 'monthly_goals'
+        and column_name = any(${REQUIRED_MONTHLY_GOAL_COLUMNS})
+    `,
+    sql`
+      select column_name
+      from information_schema.columns
+      where table_schema = 'public'
         and table_name = 'problems'
         and column_name = 'canonical_key'
     `,
@@ -54,11 +69,15 @@ async function inspectSchema(sql) {
 
   const existingTables = new Set(tableRows.map((r) => r.table_name));
   const existingCols = new Set(colRows.map((r) => r.column_name));
+  const existingMonthlyCols = new Set(monthlyColRows.map((r) => r.column_name));
   const hasCanonicalOnProblems = problemColRows.length > 0;
 
   return {
     missingTables: REQUIRED_TABLES.filter((t) => !existingTables.has(t)),
     missingSolvedColumns: REQUIRED_SOLVED_COLUMNS.filter((c) => !existingCols.has(c)),
+    missingMonthlyGoalColumns: existingTables.has("monthly_goals")
+      ? REQUIRED_MONTHLY_GOAL_COLUMNS.filter((c) => !existingMonthlyCols.has(c))
+      : [],
     hasCanonicalOnProblems,
   };
 }
@@ -85,6 +104,7 @@ async function main() {
   console.log("Pre-migration status:");
   console.log(`  Missing tables: ${before.missingTables.length ? before.missingTables.join(", ") : "none"}`);
   console.log(`  Missing solved_problems columns: ${before.missingSolvedColumns.length ? before.missingSolvedColumns.join(", ") : "none"}`);
+  console.log(`  Missing monthly_goals columns: ${before.missingMonthlyGoalColumns.length ? before.missingMonthlyGoalColumns.join(", ") : "none"}`);
   console.log(`  problems.canonical_key present: ${before.hasCanonicalOnProblems}`);
 
   if (checkOnly) {
@@ -239,9 +259,15 @@ async function main() {
   console.log("\nPost-migration verification:");
   console.log(`  Missing tables: ${after.missingTables.length ? after.missingTables.join(", ") : "none"}`);
   console.log(`  Missing solved_problems columns: ${after.missingSolvedColumns.length ? after.missingSolvedColumns.join(", ") : "none"}`);
+  console.log(`  Missing monthly_goals columns: ${after.missingMonthlyGoalColumns.length ? after.missingMonthlyGoalColumns.join(", ") : "none"}`);
   console.log(`  problems.canonical_key present: ${after.hasCanonicalOnProblems}`);
 
-  if (after.missingTables.length || after.missingSolvedColumns.length || !after.hasCanonicalOnProblems) {
+  if (
+    after.missingTables.length ||
+    after.missingSolvedColumns.length ||
+    after.missingMonthlyGoalColumns.length ||
+    !after.hasCanonicalOnProblems
+  ) {
     throw new Error("Schema verification failed: some required M3 objects are still missing.");
   }
 

@@ -8,7 +8,7 @@ import {
   Trophy, UserRound, Users, X, Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { emptyProfile, todayKey, type Difficulty, type Platform, type Question, type UserProfile } from "@/lib/data";
 import {
   DEFAULT_THEME_ID,
@@ -29,6 +29,7 @@ import MonthlyGoalCard from "@/components/ui/MonthlyGoalCard";
 import DailyGoalCard, { type DailyTargetApiResponse } from "@/components/ui/DailyGoalCard";
 import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
+import { parseWorkspaceView, skeletonVariantFromSearch, type SkeletonVariant } from "@/lib/workspace-view";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 import {
@@ -260,6 +261,11 @@ function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
 
 export default function Home() {
   const router = useRouter();
+  const initialSkeletonView = useSyncExternalStore<SkeletonVariant>(
+    () => () => {},
+    () => skeletonVariantFromSearch(window.location.search),
+    () => "pending",
+  );
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<View>("overview");
@@ -420,9 +426,8 @@ export default function Home() {
     setToday(friendlyDate(new Date(`${todayKey()}T12:00:00Z`)));
     try {
       const params = new URLSearchParams(window.location.search);
-      const urlView = params.get("view") as View | null;
-      const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
-      const initialView: View = urlView && validViews.has(urlView) ? urlView : "overview";
+      const urlView = params.get("view");
+      const initialView: View = parseWorkspaceView(urlView);
       if (initialView !== "overview") setView(initialView);
 
       // Restore ONLY Semester, Sort Order, and Search from URL params first, falling back to localStorage.
@@ -1098,7 +1103,7 @@ export default function Home() {
               </div>
             </div>
           ) : (
-            <WorkspaceSkeleton />
+            <WorkspaceSkeleton view={initialSkeletonView} />
           )
         ) : (
         <div className="template-frame">
