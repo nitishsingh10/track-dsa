@@ -10,6 +10,13 @@ function currentMonthKeyIST(): string {
   return todayDateKeyIST().slice(0, 7); // YYYY-MM in Asia/Kolkata
 }
 
+function isMissingMonthlyGoalsSchemaError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === "42P01" || code === "42703") return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
+  return msg.includes("monthly_goals") && (msg.includes("does not exist") || msg.includes("relation"));
+}
+
 export async function GET() {
   const session = await getSession();
   if (session?.role !== "user") {
@@ -37,8 +44,12 @@ export async function GET() {
       }));
       const current = history.find((r) => r.month_key === monthKey);
       targetQuestions = current ? current.target_questions : null;
-    } catch {
-      migrationRequired = true;
+    } catch (schemaError) {
+      if (isMissingMonthlyGoalsSchemaError(schemaError)) {
+        migrationRequired = true;
+      } else {
+        throw schemaError;
+      }
     }
 
     // Count unique solved questions whose first solve date falls in the current IST month

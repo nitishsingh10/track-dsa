@@ -8,7 +8,7 @@ import {
   Trophy, UserRound, Users, X, Zap,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { emptyProfile, todayKey, type Difficulty, type Platform, type Question, type UserProfile } from "@/lib/data";
 import {
   DEFAULT_THEME_ID,
@@ -29,6 +29,7 @@ import MonthlyGoalCard from "@/components/ui/MonthlyGoalCard";
 import DailyGoalCard, { type DailyTargetApiResponse } from "@/components/ui/DailyGoalCard";
 import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
+import { parseWorkspaceView, skeletonVariantFromSearch, type SkeletonVariant } from "@/lib/workspace-view";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 import {
@@ -214,9 +215,9 @@ function DifficultyPie({ questions }: { questions: Question[] }) {
   const easy = (counts.Easy / total) * 100;
   const medium = easy + (counts.Medium / total) * 100;
   const breakdown: { key: Difficulty; color: string; value: number }[] = [
-    { key: "Easy", color: "#10a36f", value: counts.Easy },
-    { key: "Medium", color: "#368ce3", value: counts.Medium },
-    { key: "Hard", color: "#e25563", value: counts.Hard },
+    { key: "Easy", color: "var(--easy)", value: counts.Easy },
+    { key: "Medium", color: "var(--medium)", value: counts.Medium },
+    { key: "Hard", color: "var(--hard)", value: counts.Hard },
   ];
   const chartBackground = solved.length
     ? `conic-gradient(${breakdown[0].color} 0% ${easy}%, ${breakdown[1].color} ${easy}% ${medium}%, ${breakdown[2].color} ${medium}% 100%)`
@@ -260,6 +261,11 @@ function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
 
 export default function Home() {
   const router = useRouter();
+  const initialSkeletonView = useSyncExternalStore<SkeletonVariant>(
+    () => () => {},
+    () => skeletonVariantFromSearch(window.location.search),
+    () => "pending",
+  );
   const [authState, setAuthState] = useState<AuthState>("loading");
   const [loadError, setLoadError] = useState("");
   const [view, setView] = useState<View>("overview");
@@ -420,9 +426,8 @@ export default function Home() {
     setToday(friendlyDate(new Date(`${todayKey()}T12:00:00Z`)));
     try {
       const params = new URLSearchParams(window.location.search);
-      const urlView = params.get("view") as View | null;
-      const validViews = new Set<View>(["overview", "questions", "topics", "leaderboard", "profile"]);
-      const initialView: View = urlView && validViews.has(urlView) ? urlView : "overview";
+      const urlView = params.get("view");
+      const initialView: View = parseWorkspaceView(urlView);
       if (initialView !== "overview") setView(initialView);
 
       // Restore ONLY Semester, Sort Order, and Search from URL params first, falling back to localStorage.
@@ -1098,7 +1103,7 @@ export default function Home() {
               </div>
             </div>
           ) : (
-            <WorkspaceSkeleton />
+            <WorkspaceSkeleton view={initialSkeletonView} />
           )
         ) : (
         <div className="template-frame">
@@ -1211,7 +1216,10 @@ export default function Home() {
               </div>
 
               <div className="top-actions">
-                <label className="search-box top-search">
+                <label
+                  className="search-box top-search"
+                  onClick={() => searchInputRef.current?.focus()}
+                >
                   <Search size={14} />
                   <input
                     ref={searchInputRef}
@@ -1221,6 +1229,11 @@ export default function Home() {
                     onChange={(event) => {
                       setSearch(event.target.value);
                       if (event.target.value && view !== "questions") navigateTo("questions");
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") {
+                        event.currentTarget.blur();
+                      }
                     }}
                   />
                   <kbd>⌘K</kbd>
@@ -1293,9 +1306,12 @@ export default function Home() {
                                 </span>
                                 <span className="weekly-solve-pill">
                                   <ArrowUpRight size={12} />
-                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts this week`}
+                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts · ${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "Q" : "Qs"} this week`}
                                 </span>
-                                <span className="weekly-total">{`${person.score ?? computeAllTimeScore(person)} pts total`}</span>
+                                <span className="weekly-total">
+                                  <strong>{`${person.score ?? computeAllTimeScore(person)} pts total`}</strong>
+                                  <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
+                                </span>
                               </button>
                             );
                           })}
