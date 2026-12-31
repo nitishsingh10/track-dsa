@@ -1290,14 +1290,18 @@ export default function Home() {
                                     <small>@{person.leetcode_username || "member"}</small>
                                   </span>
                                 </span>
-                                <span className="weekly-solve-pill">
-                                  <ArrowUpRight size={12} />
-                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts · ${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "Q" : "Qs"} this week`}
-                                </span>
-                                <span className="weekly-total">
-                                  <strong>{`${person.score ?? computeAllTimeScore(person)} pts total`}</strong>
-                                  <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
-                                </span>
+                                <div className="weekly-metrics">
+                                  <span className="weekly-metric-group is-weekly">
+                                    <span className="weekly-metric-label">THIS WEEK</span>
+                                    <strong>{`${person.weekly_score ?? computeWeeklyScore(person)} pts`}</strong>
+                                    <small>{`${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "question" : "questions"}`}</small>
+                                  </span>
+                                  <span className="weekly-metric-group">
+                                    <span className="weekly-metric-label">LIFETIME</span>
+                                    <strong>{`${person.score ?? computeAllTimeScore(person)} pts`}</strong>
+                                    <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
+                                  </span>
+                                </div>
                               </button>
                             );
                           })}
@@ -1348,9 +1352,6 @@ export default function Home() {
                         </span>
                         <span className="bento-streak-chip">{streak} day streak</span>
                       </div>
-                      <p>
-                        Good to see you, {firstName}. Consistent daily sessions keep you climbing the weekly rankings one pattern at a time.
-                      </p>
                       <MonthlySolvingGarden questions={questions} currentUserId={session?.id ?? null} />
                     </div>
                   </div>
