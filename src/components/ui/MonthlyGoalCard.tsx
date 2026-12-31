@@ -148,13 +148,13 @@ export default function MonthlyGoalCard({
       <div className="stat-value">
         <AnimatedMetric value={stats.solved} />
         {stats.hasTarget && (
-          <span className="stat-unit"> / <AnimatedMetric value={stats.target!} /></span>
+          <span className="stat-unit"> / <AnimatedMetric value={stats.target!} /> questions</span>
         )}
       </div>
 
       <div className="stat-label">
         {stats.hasTarget
-          ? `Questions solved · ${stats.pctRaw}% complete`
+          ? `${stats.pctRaw}% complete`
           : "Questions solved this month"}
       </div>
 
@@ -177,9 +177,9 @@ export default function MonthlyGoalCard({
             {stats.hasTarget
               ? stats.achieved
                 ? stats.exceededBy > 0
-                  ? `Goal exceeded by ${stats.exceededBy}!`
+                  ? `Goal exceeded by ${stats.exceededBy} ${stats.exceededBy === 1 ? "question" : "questions"}!`
                   : "Monthly goal reached!"
-                : `${stats.remaining} remaining to goal`
+                : `${stats.remaining} ${stats.remaining === 1 ? "question" : "questions"} remaining`
               : "No monthly goal set yet"}
           </span>
           {isSignedIn && (

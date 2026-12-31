@@ -35,7 +35,7 @@ export default function MonthlySolvingGarden({
       <div className="mini-garden-head">
         <strong>{garden.monthLabel}</strong>
         <span>
-          {garden.totalSolvedInMonth} solved · {garden.activeDaysInMonth}{" "}
+          {garden.totalSolvedInMonth} {garden.totalSolvedInMonth === 1 ? "question" : "questions"} solved · {garden.activeDaysInMonth} active{" "}
           {garden.activeDaysInMonth === 1 ? "day" : "days"}
         </span>
       </div>
