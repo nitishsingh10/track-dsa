@@ -1831,35 +1831,41 @@ export default function Home() {
                   </div>
 
                   <section className="panel questions-panel">
-                    <div className="question-toolbar">
-                      <div className="question-tabs">
-                        {(["All", "Solved", "Not solved"] as const).map((statusOption) => {
-                          const count =
-                            statusOption === "All"
-                              ? activeTopicFilteredQuestions.length
-                              : statusOption === "Solved"
-                                ? activeTopicFilteredQuestions.filter((q) => q.solved).length
-                                : activeTopicFilteredQuestions.filter((q) => !q.solved).length;
-                          return (
-                            <button
-                              key={statusOption}
-                              type="button"
-                              className={topicStatusFilter === statusOption ? "selected" : ""}
-                              aria-pressed={topicStatusFilter === statusOption}
-                              onClick={() => setTopicStatusFilter(statusOption)}
-                            >
-                              {statusOption === "All" ? (
-                                <BookOpen size={14} />
-                              ) : statusOption === "Solved" ? (
-                                <CheckCircle2 size={14} />
-                              ) : (
-                                <Target size={14} />
-                              )}
-                              {statusOption === "All" ? "All questions" : statusOption}
-                              <span>{count}</span>
-                            </button>
-                          );
-                        })}
+                    <div className="question-toolbar topic-detail-toolbar">
+                      <div className="topic-detail-toolbar-top">
+                        <div className="question-tabs">
+                          {(["All", "Solved", "Not solved"] as const).map((statusOption) => {
+                            const count =
+                              statusOption === "All"
+                                ? activeTopicFilteredQuestions.length
+                                : statusOption === "Solved"
+                                  ? activeTopicFilteredQuestions.filter((q) => q.solved).length
+                                  : activeTopicFilteredQuestions.filter((q) => !q.solved).length;
+                            return (
+                              <button
+                                key={statusOption}
+                                type="button"
+                                className={topicStatusFilter === statusOption ? "selected" : ""}
+                                aria-pressed={topicStatusFilter === statusOption}
+                                onClick={() => setTopicStatusFilter(statusOption)}
+                              >
+                                {statusOption === "All" ? (
+                                  <BookOpen size={14} />
+                                ) : statusOption === "Solved" ? (
+                                  <CheckCircle2 size={14} />
+                                ) : (
+                                  <Target size={14} />
+                                )}
+                                {statusOption === "All" ? "All questions" : statusOption}
+                                <span>{count}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <label className="search-box question-search topic-detail-search">
+                          <Search size={14} />
+                          <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Find in this topic..." />
+                        </label>
                       </div>
                       <div className="question-tools topic-detail-tools">
                         <div className="topics-filter-group" role="group" aria-label="Filter topic questions by platform">
@@ -1890,10 +1896,6 @@ export default function Home() {
                             </button>
                           ))}
                         </div>
-                        <label className="search-box question-search">
-                          <Search size={14} />
-                          <input value={topicSearch} onChange={(event) => setTopicSearch(event.target.value)} placeholder="Find in this topic..." />
-                        </label>
                       </div>
                     </div>
                     <div className="table-scroll">
