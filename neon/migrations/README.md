@@ -25,6 +25,7 @@ This safely adds (without dropping or overwriting existing rows):
 - First-solve columns on `public.solved_problems` (`first_solved_date`, `difficulty_snapshot`, `overall_points_awarded`, `workload_points`, `canonical_key`, `duplicate_of_problem_key`, `difficulty_missing`, `created_at`) + indexes
 - `public.daily_targets` (unique `(user_id, effective_date)`)
 - `public.daily_target_changes` (append-only audit log for unlimited same-day edits)
+- `public.monthly_goals` (per-user, per-month question goal — separate from daily workload targets; also available standalone in `neon/migrations/002_monthly_goals.sql`)
 - `public.refresh_runs` (with single-`running` partial unique index for overlap protection)
 - `public.weekly_results` (historical weekly consistency snapshots & consequences)
 
