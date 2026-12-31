@@ -215,9 +215,9 @@ function DifficultyPie({ questions }: { questions: Question[] }) {
   const easy = (counts.Easy / total) * 100;
   const medium = easy + (counts.Medium / total) * 100;
   const breakdown: { key: Difficulty; color: string; value: number }[] = [
-    { key: "Easy", color: "#10a36f", value: counts.Easy },
-    { key: "Medium", color: "#368ce3", value: counts.Medium },
-    { key: "Hard", color: "#e25563", value: counts.Hard },
+    { key: "Easy", color: "var(--easy)", value: counts.Easy },
+    { key: "Medium", color: "var(--medium)", value: counts.Medium },
+    { key: "Hard", color: "var(--hard)", value: counts.Hard },
   ];
   const chartBackground = solved.length
     ? `conic-gradient(${breakdown[0].color} 0% ${easy}%, ${breakdown[1].color} ${easy}% ${medium}%, ${breakdown[2].color} ${medium}% 100%)`
@@ -1306,9 +1306,12 @@ export default function Home() {
                                 </span>
                                 <span className="weekly-solve-pill">
                                   <ArrowUpRight size={12} />
-                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts this week`}
+                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts · ${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "Q" : "Qs"} this week`}
                                 </span>
-                                <span className="weekly-total">{`${person.score ?? computeAllTimeScore(person)} pts total`}</span>
+                                <span className="weekly-total">
+                                  <strong>{`${person.score ?? computeAllTimeScore(person)} pts total`}</strong>
+                                  <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
+                                </span>
                               </button>
                             );
                           })}

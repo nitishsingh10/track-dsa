@@ -436,11 +436,11 @@ export default function MovableLeaderboard({
 
                         <div className="lb-card-bottom">
                           <div className="lb-mini-stats">
-                            <span><strong>{person.easy_count ?? 0}</strong>E</span>
+                            <span><strong className="diff-easy-text">{person.easy_count ?? 0}</strong>E</span>
                             <span className="lb-stat-dot" aria-hidden="true" />
-                            <span><strong>{person.medium_count ?? 0}</strong>M</span>
+                            <span><strong className="diff-medium-text">{person.medium_count ?? 0}</strong>M</span>
                             <span className="lb-stat-dot" aria-hidden="true" />
-                            <span><strong>{person.hard_count ?? 0}</strong>H</span>
+                            <span><strong className="diff-hard-text">{person.hard_count ?? 0}</strong>H</span>
                             <span className="lb-stat-dot" aria-hidden="true" />
                             <span><strong>{person.streak ?? 0}d</strong> streak</span>
                           </div>
