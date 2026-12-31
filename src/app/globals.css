@@ -1444,6 +1444,12 @@ h1, h2, h3, p { margin-top: 0; }
   font-size: 11px;
   transition: width 0.2s ease;
 }
+.search-box input:focus,
+.search-box input:focus-visible {
+  outline: none;
+  outline-offset: 0;
+  box-shadow: none;
+}
 .top-search input:focus { width: 148px; }
 .search-box input::placeholder { color: var(--ink-muted); }
 .search-box kbd {
