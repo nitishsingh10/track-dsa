@@ -222,3 +222,24 @@ export function isThemeId(value: string | null | undefined): value is ThemeId {
 export function getThemePreset(id: ThemeId): ThemePreset {
   return ALL_THEMES.find((item) => item.id === id) ?? CONTRAST_THEMES[1];
 }
+
+export function applyThemeToDocument(id: ThemeId): void {
+  if (typeof document === "undefined") return;
+  const preset = getThemePreset(id);
+  const root = document.documentElement;
+  root.dataset.theme = preset.id;
+  root.style.setProperty("--sky-zenith", preset.zenithColor);
+  root.style.setProperty("--sky-mid", preset.midSkyColor);
+  root.style.setProperty("--sky-horizon", preset.horizonColor);
+  root.style.backgroundColor = preset.zenithColor;
+}
+
+const THEME_SKY_MAP = Object.fromEntries(
+  ALL_THEMES.map((t) => [t.id, [t.zenithColor, t.midSkyColor, t.horizonColor]]),
+);
+
+/**
+ * Synchronous inline <head> bootstrap script that applies the user's saved theme
+ * before the first browser paint, preventing any flash of the default Ember theme.
+ */
+export const THEME_INIT_SCRIPT = `(function(){try{var k=${JSON.stringify(THEME_STORAGE_KEY)};var d=${JSON.stringify(DEFAULT_THEME_ID)};var m=${JSON.stringify(THEME_SKY_MAP)};var s=localStorage.getItem(k);var id=(s&&Object.prototype.hasOwnProperty.call(m,s))?s:d;var c=m[id];var r=document.documentElement;r.dataset.theme=id;if(c){r.style.setProperty("--sky-zenith",c[0]);r.style.setProperty("--sky-mid",c[1]);r.style.setProperty("--sky-horizon",c[2]);r.style.backgroundColor=c[0];}}catch(e){}})();`;
