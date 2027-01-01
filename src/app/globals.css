@@ -222,35 +222,35 @@
   --heatmap-4: #6ee7b7;
 }
 
-/* 5. Special Edition — GTA VI Vice Sunset Contrast System */
+/* 5. Special Edition — GTA VI Vice Sunset (High-Contrast Neon Night) */
 [data-theme="gta6"] {
   color-scheme: dark;
-  --surface-canvas: rgba(12, 4, 24, 0.20);
-  --surface-sidebar: rgba(18, 8, 36, 0.72);
-  --surface-topbar: rgba(18, 8, 36, 0.56);
-  --surface-card: rgba(25, 11, 48, 0.74);
-  --surface-hero: rgba(23, 10, 45, 0.72);
-  --surface-hero-row: rgba(255, 255, 255, 0.06);
+  --surface-canvas: rgba(6, 2, 14, 0.42);
+  --surface-sidebar: rgba(10, 4, 22, 0.90);
+  --surface-topbar: rgba(10, 4, 22, 0.82);
+  --surface-card: rgba(13, 5, 28, 0.92);
+  --surface-hero: rgba(11, 4, 24, 0.90);
+  --surface-hero-row: rgba(255, 71, 155, 0.045);
   --surface-hero-row-hover: rgba(255, 71, 155, 0.14);
-  --surface-hero-you: rgba(255, 71, 155, 0.22);
-  --surface-soft: rgba(45, 19, 78, 0.68);
-  --surface-muted: rgba(65, 28, 104, 0.76);
-  --surface-obsidian: rgba(15, 6, 30, 0.88);
-  --surface-obsidian-soft: rgba(26, 11, 48, 0.92);
-  --surface-popover: rgba(20, 8, 40, 0.96);
+  --surface-hero-you: rgba(219, 39, 119, 0.24);
+  --surface-soft: rgba(22, 9, 44, 0.90);
+  --surface-muted: rgba(34, 14, 64, 0.92);
+  --surface-obsidian: rgba(7, 2, 16, 0.96);
+  --surface-obsidian-soft: rgba(14, 6, 30, 0.96);
+  --surface-popover: rgba(11, 4, 24, 0.98);
 
-  --ink-primary: #fff7fc;
-  --ink-secondary: #decbe8;
-  --ink-muted: #ac92be;
+  --ink-primary: #fffaff;
+  --ink-secondary: #ead9f2;
+  --ink-muted: #b79dc9;
   --obsidian-link: #22d3ee;
-  --obsidian-chip-bg: rgba(255, 71, 155, 0.24);
+  --obsidian-chip-bg: rgba(255, 46, 147, 0.26);
 
-  --accent: #ff479b;
-  --accent-strong: #db2777;
-  --accent-fill: linear-gradient(135deg, #ec4899 0%, #9333ea 100%);
-  --accent-soft: rgba(255, 71, 155, 0.18);
-  --accent-glow: rgba(255, 71, 155, 0.36);
-  --accent-weight: 82%;
+  --accent: #ff2e93;
+  --accent-strong: #be185d;
+  --accent-fill: linear-gradient(135deg, #be185d 0%, #db2777 48%, #7e22ce 100%);
+  --accent-soft: rgba(255, 46, 147, 0.18);
+  --accent-glow: rgba(255, 46, 147, 0.42);
+  --accent-weight: 84%;
 
   --rank-1: #fbbf24;
   --rank-2: #22d3ee;
@@ -263,15 +263,27 @@
   --hard: #ef4444;
   --hard-bg: rgba(239, 68, 68, 0.15);
 
-  --line: rgba(255, 115, 186, 0.22);
-  --line-soft: rgba(255, 115, 186, 0.12);
-  --shadow-card: 0 18px 42px -18px rgba(10, 2, 24, 0.65), inset 0 1px 0 rgba(255, 185, 224, 0.08);
-  --shadow-dock: 0 20px 44px -16px rgba(10, 2, 24, 0.72);
-  --heatmap-0: #261140;
+  --line: rgba(255, 92, 174, 0.28);
+  --line-soft: rgba(255, 92, 174, 0.14);
+  --shadow-card: 0 20px 48px -18px rgba(4, 1, 12, 0.92), inset 0 1px 0 rgba(255, 160, 212, 0.13);
+  --shadow-dock: 0 20px 44px -16px rgba(4, 1, 12, 0.94);
+  --heatmap-0: #1a0930;
   --heatmap-1: #831843;
   --heatmap-2: #db2777;
   --heatmap-3: #f43f5e;
   --heatmap-4: #fbbf24;
+}
+[data-theme="gta6"] .realworld-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(62% 40% at 18% 88%, rgba(219, 39, 119, 0.11), transparent 70%),
+    radial-gradient(50% 36% at 84% 16%, rgba(8, 145, 178, 0.08), transparent 72%);
+}
+[data-theme="gta6"] .bento-focus-card::after {
+  background: radial-gradient(circle at 85% 20%, rgba(255, 130, 198, 0.14), transparent 56%);
 }
 
 /* 6. Special Edition — Demon Slayer (Water Breathing & Hinokami Kagura) */
@@ -1766,9 +1778,9 @@ h1, h2, h3, p { margin-top: 0; }
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid rgba(255, 71, 155, 0.34);
+  border: 1px solid rgba(255, 46, 147, 0.42);
   border-radius: 14px;
-  background: linear-gradient(125deg, rgba(43, 11, 66, 0.92) 0%, rgba(157, 23, 77, 0.68) 65%, rgba(234, 88, 12, 0.56) 100%);
+  background: linear-gradient(125deg, rgba(16, 5, 34, 0.96) 0%, rgba(131, 24, 67, 0.86) 62%, rgba(194, 65, 12, 0.66) 100%);
   color: #ffffff;
   text-align: left;
   cursor: pointer;
@@ -1776,12 +1788,12 @@ h1, h2, h3, p { margin-top: 0; }
 }
 .theme-gta-card:hover {
   transform: translateY(-1px);
-  border-color: #ff479b;
-  box-shadow: 0 10px 26px -10px rgba(255, 71, 155, 0.52);
+  border-color: #ff2e93;
+  box-shadow: 0 10px 26px -10px rgba(255, 46, 147, 0.56);
 }
 .theme-gta-card.active {
   border-color: #22d3ee;
-  box-shadow: 0 0 0 1px #22d3ee, 0 12px 28px -10px rgba(255, 71, 155, 0.56);
+  box-shadow: 0 0 0 1px #22d3ee, 0 12px 28px -10px rgba(255, 46, 147, 0.60);
 }
 .theme-special-card[data-special-theme="demon-slayer"] {
   border-color: rgba(56, 189, 248, 0.36);
