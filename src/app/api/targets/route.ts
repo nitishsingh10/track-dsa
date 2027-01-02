@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { getDatabase } from "@/lib/db";
-import { resolveTargetForDate, type DailyTargetRow } from "@/lib/accountability";
+import {
+  DEFAULT_DAILY_TARGET_POINTS,
+  MIN_DAILY_TARGET_POINTS,
+  resolveTargetForDate,
+  type DailyTargetRow,
+} from "@/lib/accountability";
 import { normalizeDateKey, todayDateKeyIST, tomorrowDateKeyIST, pointsForDifficulty } from "@/lib/scoring";
 
 export const runtime = "nodejs";
@@ -73,9 +78,9 @@ export async function GET() {
       history = (rows as { effective_date: unknown; target_points: unknown }[])
         .map((r) => ({
           effective_date: normalizeDateKey(r.effective_date) ?? "",
-          target_points: Number(r.target_points),
+          target_points: Math.max(MIN_DAILY_TARGET_POINTS, Number(r.target_points)),
         }))
-        .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points > 0);
+        .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points >= MIN_DAILY_TARGET_POINTS);
     } catch {
       migrationRequired = true;
     }
@@ -108,6 +113,8 @@ export async function GET() {
       tomorrowIST,
       activeTargetToday,
       pendingTargetTomorrow,
+      defaultTargetPoints: DEFAULT_DAILY_TARGET_POINTS,
+      minTargetPoints: MIN_DAILY_TARGET_POINTS,
       todayWorkload,
       history,
       changeLog,
@@ -131,9 +138,11 @@ export async function PUT(request: Request) {
 
   const body = await request.json().catch(() => ({})) as { target_points?: unknown };
   const raw = Number(body.target_points);
-  if (!Number.isInteger(raw) || raw <= 0 || raw > 1000) {
+  if (!Number.isInteger(raw) || raw < MIN_DAILY_TARGET_POINTS || raw > 1000) {
     return NextResponse.json(
-      { error: "Enter a valid positive whole number of workload points (1–1000)." },
+      {
+        error: `Minimum daily target is ${MIN_DAILY_TARGET_POINTS} workload points. Enter a whole number between ${MIN_DAILY_TARGET_POINTS} and 1000.`,
+      },
       { status: 400 },
     );
   }
@@ -213,9 +222,9 @@ export async function PUT(request: Request) {
     const history: DailyTargetRow[] = (rows as { effective_date: unknown; target_points: unknown }[])
       .map((r) => ({
         effective_date: normalizeDateKey(r.effective_date) ?? "",
-        target_points: Number(r.target_points),
+        target_points: Math.max(MIN_DAILY_TARGET_POINTS, Number(r.target_points)),
       }))
-      .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points > 0);
+      .filter((r) => Boolean(r.effective_date) && Number.isFinite(r.target_points) && r.target_points >= MIN_DAILY_TARGET_POINTS);
     const confirmedPending =
       history.find((row) => row.effective_date === tomorrowIST)?.target_points ?? raw;
 

@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Zap } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import AnimatedMetric from "@/components/ui/AnimatedMetric";
+import { DEFAULT_DAILY_TARGET_POINTS, MIN_DAILY_TARGET_POINTS } from "@/lib/accountability";
 
 export type DailyTargetApiResponse = {
   todayIST: string;
@@ -54,12 +55,15 @@ export default function DailyGoalCard({
   }, [load, refreshTick]);
 
   const data = useExternal ? externalData : internalData;
-  const target = data?.activeTargetToday ?? null;
+  const target = Math.max(
+    MIN_DAILY_TARGET_POINTS,
+    data?.activeTargetToday ?? DEFAULT_DAILY_TARGET_POINTS,
+  );
   const workload = data?.todayWorkload ?? 0;
-  const hasTarget = target !== null && target > 0;
-  const achieved = hasTarget && workload >= target;
-  const remaining = hasTarget ? Math.max(0, target - workload) : 0;
-  const pctBar = hasTarget ? Math.min(100, Math.round((workload / target) * 100)) : 0;
+  const hasTarget = true;
+  const achieved = workload >= target;
+  const remaining = Math.max(0, target - workload);
+  const pctBar = Math.min(100, Math.round((workload / target) * 100));
 
   return (
     <SpotlightCard

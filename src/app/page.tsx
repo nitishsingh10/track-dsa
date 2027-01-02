@@ -25,6 +25,7 @@ import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import { parseWorkspaceView, skeletonVariantFromSearch, type SkeletonVariant } from "@/lib/workspace-view";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
+import { DEFAULT_DAILY_TARGET_POINTS, MIN_DAILY_TARGET_POINTS } from "@/lib/accountability";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 import {
   computeSemesterProgress,
@@ -1038,13 +1039,14 @@ export default function Home() {
   const isViewingOwnProfile = view === "profile" && (!publicProfile || isCandidateSelf(publicProfile));
   const isNavItemActive = (id: View) => (id === "profile" ? isViewingOwnProfile : view === id);
   const todayWorkloadPts = dailyTargetData?.todayWorkload ?? 0;
-  const effectiveTargetPts = dailyTargetData?.activeTargetToday ?? null;
-  const hasDailyTarget = effectiveTargetPts !== null && effectiveTargetPts > 0;
-  const dailyTargetMet = hasDailyTarget && todayWorkloadPts >= effectiveTargetPts;
-  const remainingPts = hasDailyTarget ? Math.max(0, effectiveTargetPts - todayWorkloadPts) : 0;
-  const dailyFocusProgress = hasDailyTarget
-    ? Math.min(100, Math.round((todayWorkloadPts / effectiveTargetPts) * 100))
-    : 0;
+  const effectiveTargetPts = Math.max(
+    MIN_DAILY_TARGET_POINTS,
+    dailyTargetData?.activeTargetToday ?? DEFAULT_DAILY_TARGET_POINTS,
+  );
+  const hasDailyTarget = true;
+  const dailyTargetMet = todayWorkloadPts >= effectiveTargetPts;
+  const remainingPts = Math.max(0, effectiveTargetPts - todayWorkloadPts);
+  const dailyFocusProgress = Math.min(100, Math.round((todayWorkloadPts / effectiveTargetPts) * 100));
   const firstName = profile.display_name.split(" ")[0] || "Coder";
   const heroGradient = activeTheme.heroGradient;
   const spotlightTone = activeTheme.accentColor;
