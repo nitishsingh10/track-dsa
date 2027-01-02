@@ -5,6 +5,9 @@ import {
   todayDateKeyIST,
 } from "@/lib/scoring";
 
+export const MIN_DAILY_TARGET_POINTS = 3;
+export const DEFAULT_DAILY_TARGET_POINTS = 3;
+
 export type DailyTargetRow = {
   effective_date: string; // YYYY-MM-DD (IST)
   target_points: number;
@@ -76,12 +79,13 @@ export type RankedWeeklyCandidate = {
 
 /**
  * Resolves the locked target active on `dateKey` (IST).
- * Rule: largest effective_date <= dateKey. Returns null if no target configured yet.
+ * Rule: largest effective_date <= dateKey, floored at MIN_DAILY_TARGET_POINTS (3).
+ * Defaults to DEFAULT_DAILY_TARGET_POINTS (3) if no target row exists yet.
  */
 export function resolveTargetForDate(
   targets: DailyTargetRow[],
   dateKey: string,
-): number | null {
+): number {
   const normalizedTargetDate = normalizeDateKey(dateKey) ?? dateKey;
   let chosen: { date: string; target_points: number } | null = null;
   for (const row of targets) {
@@ -89,11 +93,14 @@ export function resolveTargetForDate(
     if (!rowDate || !Number.isFinite(row.target_points) || row.target_points <= 0) continue;
     if (rowDate <= normalizedTargetDate) {
       if (!chosen || rowDate > chosen.date) {
-        chosen = { date: rowDate, target_points: Number(row.target_points) };
+        chosen = {
+          date: rowDate,
+          target_points: Math.max(MIN_DAILY_TARGET_POINTS, Number(row.target_points)),
+        };
       }
     }
   }
-  return chosen ? chosen.target_points : null;
+  return chosen ? chosen.target_points : DEFAULT_DAILY_TARGET_POINTS;
 }
 
 /**
@@ -231,7 +238,9 @@ export function evaluateCandidateWeek(
 
   const activeTargetToday = resolveTargetForDate(candidate.targets, todayIST);
   const pendingRow = candidate.targets.find((row) => row.effective_date === tomorrowIST);
-  const pendingTargetTomorrow = pendingRow ? pendingRow.target_points : null;
+  const pendingTargetTomorrow = pendingRow
+    ? Math.max(MIN_DAILY_TARGET_POINTS, pendingRow.target_points)
+    : null;
 
   // Keep reference to weekStart clean for downstream callers
   void weekStart;

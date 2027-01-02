@@ -25,6 +25,7 @@ import CumulativeProgressChart from "@/components/ui/CumulativeProgressChart";
 import { WorkspaceSkeleton } from "@/components/ui/SkeletonScreens";
 import { parseWorkspaceView, skeletonVariantFromSearch, type SkeletonVariant } from "@/lib/workspace-view";
 import type { RefreshStatusSummary } from "@/lib/platform-batch-sync";
+import { DEFAULT_DAILY_TARGET_POINTS, MIN_DAILY_TARGET_POINTS } from "@/lib/accountability";
 import { computeAllTimeScore, computeWeeklyScore } from "@/lib/scoring";
 import {
   computeSemesterProgress,
@@ -1038,13 +1039,14 @@ export default function Home() {
   const isViewingOwnProfile = view === "profile" && (!publicProfile || isCandidateSelf(publicProfile));
   const isNavItemActive = (id: View) => (id === "profile" ? isViewingOwnProfile : view === id);
   const todayWorkloadPts = dailyTargetData?.todayWorkload ?? 0;
-  const effectiveTargetPts = dailyTargetData?.activeTargetToday ?? null;
-  const hasDailyTarget = effectiveTargetPts !== null && effectiveTargetPts > 0;
-  const dailyTargetMet = hasDailyTarget && todayWorkloadPts >= effectiveTargetPts;
-  const remainingPts = hasDailyTarget ? Math.max(0, effectiveTargetPts - todayWorkloadPts) : 0;
-  const dailyFocusProgress = hasDailyTarget
-    ? Math.min(100, Math.round((todayWorkloadPts / effectiveTargetPts) * 100))
-    : 0;
+  const effectiveTargetPts = Math.max(
+    MIN_DAILY_TARGET_POINTS,
+    dailyTargetData?.activeTargetToday ?? DEFAULT_DAILY_TARGET_POINTS,
+  );
+  const hasDailyTarget = true;
+  const dailyTargetMet = todayWorkloadPts >= effectiveTargetPts;
+  const remainingPts = Math.max(0, effectiveTargetPts - todayWorkloadPts);
+  const dailyFocusProgress = Math.min(100, Math.round((todayWorkloadPts / effectiveTargetPts) * 100));
   const firstName = profile.display_name.split(" ")[0] || "Coder";
   const heroGradient = activeTheme.heroGradient;
   const spotlightTone = activeTheme.accentColor;
@@ -1290,14 +1292,18 @@ export default function Home() {
                                     <small>@{person.leetcode_username || "member"}</small>
                                   </span>
                                 </span>
-                                <span className="weekly-solve-pill">
-                                  <ArrowUpRight size={12} />
-                                  {`${person.weekly_score ?? computeWeeklyScore(person)} pts · ${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "Q" : "Qs"} this week`}
-                                </span>
-                                <span className="weekly-total">
-                                  <strong>{`${person.score ?? computeAllTimeScore(person)} pts total`}</strong>
-                                  <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
-                                </span>
+                                <div className="weekly-metrics">
+                                  <span className="weekly-metric-group is-weekly">
+                                    <span className="weekly-metric-label">THIS WEEK</span>
+                                    <strong>{`${person.weekly_score ?? computeWeeklyScore(person)} pts`}</strong>
+                                    <small>{`${person.solved_this_week ?? 0} ${person.solved_this_week === 1 ? "question" : "questions"}`}</small>
+                                  </span>
+                                  <span className="weekly-metric-group">
+                                    <span className="weekly-metric-label">LIFETIME</span>
+                                    <strong>{`${person.score ?? computeAllTimeScore(person)} pts`}</strong>
+                                    <small>{`${person.solved_count} ${person.solved_count === 1 ? "question" : "questions"}`}</small>
+                                  </span>
+                                </div>
                               </button>
                             );
                           })}
@@ -1348,9 +1354,6 @@ export default function Home() {
                         </span>
                         <span className="bento-streak-chip">{streak} day streak</span>
                       </div>
-                      <p>
-                        Good to see you, {firstName}. Consistent daily sessions keep you climbing the weekly rankings one pattern at a time.
-                      </p>
                       <MonthlySolvingGarden questions={questions} currentUserId={session?.id ?? null} />
                     </div>
                   </div>

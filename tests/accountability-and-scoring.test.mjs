@@ -12,6 +12,7 @@ import {
   tomorrowDateKeyIST,
 } from "../src/lib/scoring.ts";
 import {
+  evaluateCandidateWeek,
   rankWeeklyLeaderboard,
   resolveTargetForDate,
 } from "../src/lib/accountability.ts";
@@ -67,14 +68,44 @@ test("Daily target locking, carry-forward, and week-boundary persistence", () =>
     { effective_date: "2026-12-14", target_points: 15 },
     { effective_date: "2026-12-15", target_points: 10 },
   ];
-  // Before any target configured -> null (never silently defaulted)
-  assert.equal(resolveTargetForDate(targets, "2026-12-13"), null);
+  // Before any target configured -> defaults to 3 workload points/day
+  assert.equal(resolveTargetForDate(targets, "2026-12-13"), 3);
+  assert.equal(resolveTargetForDate([], "2026-12-13"), 3);
+  // Legacy rows below minimum (1 or 2) are floored at 3
+  assert.equal(resolveTargetForDate([{ effective_date: "2026-12-10", target_points: 1 }], "2026-12-12"), 3);
+  assert.equal(resolveTargetForDate([{ effective_date: "2026-12-10", target_points: 2 }], "2026-12-12"), 3);
   // Active on Monday
   assert.equal(resolveTargetForDate(targets, "2026-12-14"), 15);
   // Change effective Tuesday
   assert.equal(resolveTargetForDate(targets, "2026-12-15"), 10);
   // Carries forward across next Monday
   assert.equal(resolveTargetForDate(targets, "2026-12-21"), 10);
+});
+
+test("User with no configured target defaults to 3 pts/day in weekly evaluation", () => {
+  const res = evaluateCandidateWeek(
+    {
+      id: "default-user",
+      display_name: "Default User",
+      leetcode_username: "lc_default",
+      gfg_username: "",
+      targets: [],
+      workloadByDate: {
+        "2026-12-14": 3, // meets default 3 pts
+        "2026-12-15": 2, // misses default 3 pts
+      },
+    },
+    "2026-12-14",
+    new Date("2026-12-15T12:00:00Z"),
+  );
+  assert.equal(res.activeTargetToday, 3);
+  assert.equal(res.evaluatedDays, 2);
+  assert.equal(res.completedDays, 1);
+  assert.equal(res.missedDays, 1);
+  assert.equal(res.dailyBreakdown[0].target, 3);
+  assert.equal(res.dailyBreakdown[0].status, "met");
+  assert.equal(res.dailyBreakdown[1].target, 3);
+  assert.equal(res.dailyBreakdown[1].status, "missed");
 });
 
 test("Case 1 & 7: Two perfect 7/7 candidates share rank 1 above everyone else", () => {

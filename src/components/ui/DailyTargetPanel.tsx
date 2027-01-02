@@ -2,6 +2,7 @@
 
 import { CalendarClock, CheckCircle2, History, Lock, Save, Target } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { DEFAULT_DAILY_TARGET_POINTS, MIN_DAILY_TARGET_POINTS } from "@/lib/accountability";
 
 type TargetHistoryItem = {
   effective_date: string;
@@ -63,8 +64,8 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
       if (!res.ok) return;
       const json = (await res.json()) as TargetsResponse;
       setData(json);
-      const prefill = json.pendingTargetTomorrow ?? json.activeTargetToday;
-      if (prefill !== null) setInputVal(String(prefill));
+      const prefill = json.pendingTargetTomorrow ?? json.activeTargetToday ?? DEFAULT_DAILY_TARGET_POINTS;
+      setInputVal(String(Math.max(MIN_DAILY_TARGET_POINTS, prefill)));
     } finally {
       setLoading(false);
     }
@@ -79,8 +80,11 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
     if (saving) return;
     setFeedback(null);
     const parsed = Number(inputVal);
-    if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 1000) {
-      setFeedback({ kind: "err", text: "Enter a positive whole number (1–1000 workload points)." });
+    if (!Number.isInteger(parsed) || parsed < MIN_DAILY_TARGET_POINTS || parsed > 1000) {
+      setFeedback({
+        kind: "err",
+        text: `Minimum daily target is ${MIN_DAILY_TARGET_POINTS} workload points (${MIN_DAILY_TARGET_POINTS}–1000).`,
+      });
       return;
     }
 
@@ -147,10 +151,16 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
     );
   }
 
-  const activeTarget = data?.activeTargetToday ?? null;
+  const activeTarget = Math.max(
+    MIN_DAILY_TARGET_POINTS,
+    data?.activeTargetToday ?? DEFAULT_DAILY_TARGET_POINTS,
+  );
   const todayWorkload = data?.todayWorkload ?? 0;
-  const pendingTomorrow = data?.pendingTargetTomorrow ?? null;
-  const metToday = activeTarget !== null && todayWorkload >= activeTarget;
+  const pendingTomorrow =
+    data?.pendingTargetTomorrow !== null && data?.pendingTargetTomorrow !== undefined
+      ? Math.max(MIN_DAILY_TARGET_POINTS, data.pendingTargetTomorrow)
+      : null;
+  const metToday = todayWorkload >= activeTarget;
 
   return (
     <section className="dt-panel" aria-label="Daily workload target settings">
@@ -179,12 +189,10 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
             Today&apos;s locked target
           </span>
           <strong className="dt-stat-value">
-            {loading && !data ? "—" : activeTarget !== null ? `${activeTarget} pts` : "Not set yet"}
+            {loading && !data ? "—" : `${activeTarget} pts`}
           </strong>
           <small>
-            {activeTarget !== null
-              ? `Today's workload: ${todayWorkload} / ${activeTarget} pts`
-              : "Configure your first target — it starts tomorrow at 00:00 IST."}
+            {`Today's workload: ${todayWorkload} / ${activeTarget} pts (min ${MIN_DAILY_TARGET_POINTS} pts/day)`}
           </small>
           {metToday && (
             <span className="dt-met-badge">
@@ -202,9 +210,7 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
           <strong className="dt-stat-value">
             {pendingTomorrow !== null
               ? `${pendingTomorrow} pts`
-              : activeTarget !== null
-                ? `${activeTarget} pts (carried)`
-                : "Pending setup"}
+              : `${activeTarget} pts (carried)`}
           </strong>
           <small>
             {pendingTomorrow !== null
@@ -214,16 +220,18 @@ export default function DailyTargetPanel({ isSignedIn, onTargetSaved }: DailyTar
         </div>
 
         <form className="dt-form" onSubmit={handleSubmit}>
-          <label htmlFor="daily-target-input">Set target for tomorrow (workload pts)</label>
+          <label htmlFor="daily-target-input">
+            Set target for tomorrow (min {MIN_DAILY_TARGET_POINTS} workload pts)
+          </label>
           <div className="dt-input-row">
             <input
               id="daily-target-input"
               type="number"
-              min={1}
+              min={MIN_DAILY_TARGET_POINTS}
               max={1000}
               step={1}
               inputMode="numeric"
-              placeholder="e.g. 10"
+              placeholder={`e.g. ${DEFAULT_DAILY_TARGET_POINTS}`}
               value={inputVal}
               onChange={(e) => setInputVal(e.target.value)}
             />
